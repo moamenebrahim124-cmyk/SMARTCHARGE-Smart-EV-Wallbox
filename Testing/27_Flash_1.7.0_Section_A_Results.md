@@ -22,6 +22,9 @@ Conditions: ESP32 on the laptop USB (COM7); **mains disconnected** (owner instru
    The welded-contactor rule (> 4 A for 5 s while commanded open) cannot tell sensor noise from real current. The fault is
    still latched on the device and blocks START until cleared (`clear` / CLEAR_FAULTS). Root cause is the known CT wiring
    noise (F9) plus the disturbed connector; fix the wiring/connector before clearing, or it may re-trip.
+   **Cleared on the owner's instruction at 23:32:59** (local serial `CLEAR_FAULTS` → ack `ok:true`, `faults: []`), and no
+   re-trip in the following 60 s. But the idle ghost current was 3.86–4.05 A (pin 40.6 mV RMS) — at the 4.0 A welded
+   threshold — so it **can trip again at any time** until the CT wiring noise is fixed (`clear_welded.txt`).
 2. **Unexplained voltage-channel excursion at 21:29:56** (owner did not touch the ZMPT): `Sensor data implausible
    (V MIDPOINT_OUT_OF_RANGE)` → `VOLTAGE_SENSOR` + `SENSOR_FAULT` for ≈ 4 s, cleared 21:30:01; the USB link dropped at
    21:30:03. Suggests an intermittent ZMPT connection or a shared bias/ground problem (both channels showed midpoint
