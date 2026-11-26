@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SmartCharge mark: open energy ring + bolt. Kept inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4.9" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M76.553,45.791 A24,24 0 1,1 62.209,31.447"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M62.209,31.447 m-4.65,0 a4.65,4.65 0 1,0 9.3,0 a4.65,4.65 0 1,0 -9.3,0"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M57.18,37.53 L45.04,56.02 L53.42,56.02 L50.53,70.47 L63.25,51.40 L54.87,51.40 Z"/>
+</vector>

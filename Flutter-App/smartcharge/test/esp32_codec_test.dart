@@ -1,0 +1,99 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smartcharge/models/models.dart';
+import 'package:smartcharge/services/esp32/esp32_codec.dart';
+
+void main() {
+  final now = DateTime(2026, 9, 29, 20);
+
+  test('decodes a v1 telemetry frame into typed models', () {
+    final frame = jsonDecode('''
+    {
+      "v": 1, "type": "telemetry", "seq": 1842, "ts": 1727000000,
+      "device": {"id": "WB-001", "name": "Garage Wallbox", "fw": "0.9.4", "rssi": -58, "uptimeS": 94380,
+                 "source": "SIMULATED", "hw": {"measurement": "SIMULATED", "contactor": "SIMULATED", "rfid": "MFRC522"},
+                 "config": {"currentLimitA": 20, "autoStopWh": 0, "ct": "SCT-013-030"}},
+      "power": {"grid": true, "backup": false},
+      "charging": {"state": "CHARGING", "contactor": "CLOSED", "rfid": "AUTHENTICATED", "faults": ["RFID_READER", "BOGUS"]},
+      "sensors": {"voltage": "OK", "current": "OK"},
+      "measurements": {"voltageV": 230.4, "currentA": 15.92, "powerW": 3632.1, "energyWh": 4820,
+                       "frequencyHz": 50.01, "powerFactor": 0.991},
+      "session": {"id": "S-02415", "start": 1726996400, "energyWh": 4820, "avgPowerW": 3610,
+                  "peakPowerW": 3702, "auth": "RFID", "user": "Owner"}
+    }''') as Map<String, dynamic>;
+
+    final t = Esp32Codec.telemetry(frame, receivedAt: now);
+    expect(t.sequence, 1842);
+    expect(t.chargingStatus, ChargingStatus.charging);
+    expect(t.status.deviceId, 'WB-001');
+    expect(t.status.charging, isTrue);
+    expect(t.status.contactorState, ContactorState.closed);
+    expect(t.status.ctModel, CtModel.sct013_030);
+    expect(t.status.uptime, const Duration(seconds: 94380));
+    expect(t.faults, {FaultCode.rfidReader}); // unknown codes ignored
+    expect(t.measurements.power, 3632.1);
+    expect(t.measurements.timestamp, DateTime.fromMillisecondsSinceEpoch(1727000000 * 1000));
+    expect(t.activeSession!.isActive, isTrue);
+    expect(t.activeSession!.userLabel, 'Owner');
+  });
+
+  test('missing measurements decode as null, never as zero', () {
+    final t = Esp32Codec.telemetry({
+      'v': 1,
+      'type': 'telemetry',
+      'charging': {'state': 'FAULT'},
+      'sensors': {'voltage': 'ERROR', 'current': 'OK'},
+      'measurements': {'currentA': 0.0},
+    }, receivedAt: now);
+    expect(t.measurements.voltage, isNull);
+    expect(t.measurements.power, isNull);
+    expect(t.measurements.current, 0.0);
+    expect(t.status.voltageSensorStatus, SensorStatus.error);
+  });
+
+  test('implausible timestamps (no NTP) fall back to receive time', () {
+    expect(Esp32Codec.time(12345, fallback: now), now);
+    expect(Esp32Codec.time(null, fallback: now), now);
+  });
+
+  test('encodes commands with id and versioned envelope', () {
+    final f = Esp32Codec.command('c-7', WallboxCommand.setConfig,
+        Esp32Codec.configArgs(const WallboxConfig(currentLimitA: 16)));
+    expect(f, {
+      'v': 1,
+      'type': 'cmd',
+      'id': 'c-7',
+      'cmd': 'SET_CONFIG',
+      'args': {'currentLimitA': 16.0},
+    });
+  });
+
+  test('acks map to typed rejections', () {
+    final r = Esp32Codec.ack({'type': 'ack', 'id': 'c-1', 'ok': false, 'reason': 'GRID_UNAVAILABLE'});
+    expect(r.ok, isFalse);
+    expect(r.rejection, CommandRejection.gridUnavailable);
+  });
+
+  test('decodes compact session power profile', () {
+    final s = Esp32Codec.session({
+      'id': 'S-1',
+      'start': 1727000000,
+      'end': 1727000180,
+      'energyWh': 150,
+      'status': 'GRID_LOSS',
+      'profile': {'t0': 1727000000, 'dtS': 60, 'w': [0, 3600, 3610, 3605]},
+    }, receivedAt: now);
+    expect(s.finalStatus, SessionFinalStatus.gridLoss);
+    expect(s.powerProfile, hasLength(4));
+    expect(s.powerProfile[2].time.difference(s.startTime), const Duration(minutes: 2));
+  });
+
+  test('without NTP, relative ages reconstruct session times', () {
+    final s = Esp32Codec.session({'id': 'S-9', 'start': 0, 'startAgoS': 600, 'durationS': 600, 'energyWh': 360}, receivedAt: now);
+    expect(s.startTime, now.subtract(const Duration(minutes: 10)));
+    expect(s.duration(now), const Duration(minutes: 10));
+    final e = Esp32Codec.event({'id': 'E-1', 'ts': 0, 'agoS': 5, 'kind': 'GRID_LOST'}, receivedAt: now);
+    expect(e.timestamp, now.subtract(const Duration(seconds: 5)));
+  });
+}
