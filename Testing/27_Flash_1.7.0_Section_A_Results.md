@@ -3,20 +3,30 @@
 Procedure: `firmware/docs/HARDWARE_TEST_PROCEDURE.md` §A. Build `firmware/build_20261126/fc`
 (app sha256 `a639c97e…49db`, contains only the banner "HW DISABLED (RELAY_HW_DISABLED=1, GPIO12 held LOW always)").
 Conditions: ESP32 on the laptop USB (COM7); **mains disconnected** (owner instruction); coil never energized.
-"Actual" = real serial output only. Physical observations (LED, click, multimeter, TFT) are marked
-**OWNER** and left for the owner.
+"Actual" = real serial output; physical observations (LED, click, TFT) are the owner's reports, marked **Owner:**.
 
 | # | Expected | Actual (serial) | Pass/Fail |
 |---|---|---|---|
 | A1 | banner HW DISABLED; MEASUREMENT with ZMPT + SCT; `[relay] init GPIO12 driven LOW` first | `[relay] init GPIO12 driven LOW -> coil OFF (min OFF 30000 ms, heartbeat 2000 ms, max ON none)` printed before the banner; ` SmartCharge Wallbox  fw 1.7.0`; ` MEASUREMENT: REAL ADC1 (V=ZMPT101B GPIO35, I_ev=SCT-013-100 100A/1V GPIO34; no house CT)`; ` RELAY (contactor coil only): HW DISABLED (RELAY_HW_DISABLED=1, GPIO12 held LOW always)`; ` PARTITIONS: app0 1920 KB (min_spiffs OK)` (`boot_log.txt`) | PASS (serial) |
-| A2 | GPIO12 0 V during boot and 60 s; LED off; no click | serial: `[stat] … relay=OFF gpio12=0`, `[stat] coil out=OFF block=HW_DISABLED guardTrips=0` (pin read-back by firmware). **Multimeter / LED / click: OWNER** | serial PASS; physical pending |
-| A3 | every boot: GPIO12 0 V, no click, boot completes | 5 EN resets via RTS at 21:16:02–21:16:52: 5/5 boots print `[relay] init GPIO12 driven LOW` then `fw 1.7.0`; no `invalid header`, no panic (`a3_en_resets.txt`). **Click/LED during those resets and 2× USB replug: OWNER** | serial PASS (5/5 EN); USB replug + physical pending |
+| A2 | GPIO12 0 V during boot and 60 s; LED off; no click | serial: `[stat] … relay=OFF gpio12=0`, `coil out=OFF block=HW_DISABLED guardTrips=0` throughout (`physical_checks_serial.log`). **Owner: relay LED off, no click. Multimeter: skipped by owner (not measured).** | PASS (serial + owner observation); voltage not measured |
+| A3 | every boot: GPIO12 0 V, no click, boot completes | 5 EN resets via RTS (21:16:02–21:16:52): 5/5 boots print `[relay] init GPIO12 driven LOW` then `fw 1.7.0`, no `invalid header`/panic (`a3_en_resets.txt`). 2 USB replugs by the owner at 21:27:17 and 21:27:51: both boots `coil out=OFF block=HW_DISABLED`, `GRID_LOST`, screen `NO_GRID` (`physical_checks_serial.log`). **Owner: no click, no LED during resets and replugs.** | PASS |
 | A4 | mains OFF: voltage NO_AC 0 V, GRID_OFF, grid lost; new hw fields | `power.grid=false, gridMeasured=true`; `charging.state=GRID_OFF`; `sensors.detail.voltage.state=NO_AC, factor 840.2, cal REFERENCE, sensor ZMPT101B, pin 35`; GPIO35 pin mean 1766 mV, 10.8–12.1 mV RMS; `measurements.voltageV=0`; `hw.voltageSensor=ZMPT101B, relay=DISABLED, relayOutput=OFF, relayBlock=HW_DISABLED`; event `CRITICAL GRID_LOST` after boot, `[ui] screen NO_GRID` (`post_snapshot.txt`, `boot_log.txt`) | PASS |
-| A4b | START rejected GRID_UNAVAILABLE | serial cmd (no card): `REQUEST_AUTHORIZATION → GRID_UNAVAILABLE`, `START_CHARGING → GRID_UNAVAILABLE`; extra: AI-origin `ai-a4b-3 RESUME_CHARGING → NOT_AUTHORIZED` (AI gate on device) (`a4b_commands.txt`). **Real card tap: OWNER** | serial PASS; card tap pending |
+| A4b | START rejected GRID_UNAVAILABLE | serial cmds: `REQUEST_AUTHORIZATION → GRID_UNAVAILABLE`, `START_CHARGING → GRID_UNAVAILABLE`, AI-origin `ai-` RESUME → `NOT_AUTHORIZED` (`a4b_commands.txt`). Real card 21:27:40 / 21:27:44: `[rfid] card detected uid=..E8:06`, `card •• E8:06 ignored: grid unavailable`, `[ui] screen NO_GRID` (`physical_checks_serial.log`). **Owner: TFT showed "grid unavailable".** | PASS |
 | A4c | mains ON → GRID_RESTORED, ~230 V | **NOT RUN — mains stays disconnected (owner instruction)** | — |
 | A5 | START with mains on → logic ON, GPIO12 stays 0 V | **NOT RUN — needs mains (START is refused without grid)** | — |
 | A6 | START within 30 s → MIN_SWITCH_INTERVAL | **NOT RUN on device — needs mains**; host-tested only (`test_coil_interlock`) | — |
-| A7 | unplug SCT-013 → CURRENT_SENSOR fault ≈ 2 s; replug clears | **OWNER** (physical unplug) | pending |
+| A7 | unplug SCT-013 → CURRENT_SENSOR fault; replug clears | Unplugged (owner, ~23:25): `I_car GPIO34 MIDPOINT_OUT_OF_RANGE` (pin mean 505 mV vs ≈ 1655 normal), faults `CURRENT_SENSOR`, `SENSOR_FAULT`, sensors.current `ERROR`, `currentA = null` (`a7_unplugged.txt`). Replugged: `FAULT_CLEARED: CURRENT_SENSOR` 23:29:37, **re-raised 23:29:42** (`I_car MIDPOINT_OUT_OF_RANGE`), cleared again 23:29:57 — intermittent contact while seating the plug. **Then a false `CONTACTOR_WELDED` latched at 23:30:00** ("7.5 A for 5 s with the contactor commanded OPEN") although mains was disconnected and the coil never energized: the reconnected channel read 6–8 A of noise (`a7_replug_serial.log`). Afterwards bias normal (pin mean 1661–1665 mV) but noise 35–39 mV RMS = 3.5–3.9 A ghost (`after_ct_replug_meter.txt`), up from 19–27 mV before the unplug. | Fault raise/clear: PASS. **Finding: false CONTACTOR_WELDED (latched, blocks START) caused by CT-channel noise** |
+
+## Findings that need attention
+1. **False `CONTACTOR_WELDED` (latched)** after the CT replug: the current channel read 6–8 A with mains disconnected.
+   The welded-contactor rule (> 4 A for 5 s while commanded open) cannot tell sensor noise from real current. The fault is
+   still latched on the device and blocks START until cleared (`clear` / CLEAR_FAULTS). Root cause is the known CT wiring
+   noise (F9) plus the disturbed connector; fix the wiring/connector before clearing, or it may re-trip.
+2. **Unexplained voltage-channel excursion at 21:29:56** (owner did not touch the ZMPT): `Sensor data implausible
+   (V MIDPOINT_OUT_OF_RANGE)` → `VOLTAGE_SENSOR` + `SENSOR_FAULT` for ≈ 4 s, cleared 21:30:01; the USB link dropped at
+   21:30:03. Suggests an intermittent ZMPT connection or a shared bias/ground problem (both channels showed midpoint
+   excursions today). In a relay-live build this would end a session (safe direction) but it must be found before mains
+   tests: check the ZMPT connector, the 3V3 bias dividers and the star ground.
 
 ## Other observations (serial)
 - Stored settings unchanged: backup lines identical (`backup OK: 1 card(s), 3 restore lines, crc d47592cc` before and after);

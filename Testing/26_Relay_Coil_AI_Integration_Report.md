@@ -64,7 +64,13 @@ Evidence: `firmware/test_results/flash_1.7.0_20261126/` (`SECTION_A_RESULTS.md`)
 - AI-origin gate on the device: `ai-` RESUME → `NOT_AUTHORIZED`.
 - New telemetry fields present: `voltageSensor`, `relayOutput OFF`, `relayBlock HW_DISABLED`, `gridMeasured true`.
 - 5/5 EN resets boot cleanly; cloud link back ONLINE.
-- **Physical observations (GPIO12 with a multimeter, relay LED/click, USB replug, card tap, CT unplug): pending — owner.**
+- Owner observations: relay LED off and no click during boots, 5 EN resets and 2 USB replugs; real card tap → "grid unavailable"
+  on the TFT and `card ignored: grid unavailable` on serial; CT unplug → `CURRENT_SENSOR` fault with current `null`, replug clears it.
+  GPIO12 multimeter reading: skipped by owner (firmware read-back `gpio12=0` only).
+- **Findings:** (1) after the CT replug the current channel read 6–8 A of noise with mains disconnected → a **false, latched
+  `CONTACTOR_WELDED`** (blocks START); (2) an unexplained ≈ 4 s voltage-channel midpoint excursion (`VOLTAGE_SENSOR` fault,
+  self-cleared) with nobody touching the ZMPT. Both point to sensor wiring/ground/connector problems (F9) that must be fixed
+  before any mains or coil test.
 - **Not run:** anything with mains connected (A4c–A6, B–F), any energized coil.
 
 ### 2b. Software only (this PC)
