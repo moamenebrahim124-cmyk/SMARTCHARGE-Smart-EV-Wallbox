@@ -1,0 +1,81 @@
+# ===== Secrets & local configuration (never commit) =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+secrets.*
+credentials*.json
+local.properties
+
+# ===== Flutter / Dart =====
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+**/build/
+coverage/
+*.iml
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Pods/
+**/android/.gradle/
+**/android/.kotlin/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+app.*.symbols
+app.*.map.json
+
+# ===== Arduino / ESP32 build artifacts =====
+.build/
+build_*/
+*.bin
+*.elf
+*.map
+*.hex
+compile_commands.json
+Firmware/Host-Unit-Tests/**/*.exe
+Firmware/Host-Unit-Tests/**/out.txt
+
+# ===== Node.js backend =====
+node_modules/
+npm-debug.log*
+.vercel/
+*.zip
+!Datasets/**/*.zip
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# ===== Binaries / release packages =====
+*.apk
+*.aab
+*.ipa
+*.exe
+*.tar.gz
+
+# ===== IDE / OS / temp =====
+.idea/
+.vscode/
+*.swp
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
