@@ -39,3 +39,19 @@ Conditions: ESP32 on the laptop USB (COM7); **mains disconnected** (owner instru
 - **Current channel with nothing connected reads 1.9–2.7 A** (pin 19–27 mV RMS, above the 1.0 A cut-off, state OK) —
   the known wiring-noise issue (F9), present before the flash too (1.6.1: 1.90–2.05 A). Not caused by 1.7.0. It must be fixed
   before the welded-contactor idle check (threshold 4 A) and before calibration.
+
+## Noise capture after the owner's wiring fix (2026-11-27 01:30, `cal noise 30`, mains disconnected, CT unloaded)
+Evidence: `cal_noise_after_wiring_fix.txt`.
+
+| Channel | Mean (120 windows) | Max window | In engineering units | Verdict |
+|---|---|---|---|---|
+| V (ZMPT, GPIO35) | 13.83 mV RMS | 50.34 mV | 11.6 V (max ≈ 42 V) | OK: far below the 100 V no-AC threshold; stays `NO_AC` |
+| I_car (SCT-013, GPIO34) | 24.28 mV RMS | 88.81 mV | 2.43 A (max ≈ 8.9 A) | **Not OK**: above the 1.0 A cut-off → reads 1.6–3.3 A, state OK instead of NO_LOAD; firmware warns "too high for a usable cut-off" |
+
+History of the idle CT pin noise: 2.5–4.7 mV (2026-10-19, good ground) · 6.2–8.1 mV (2026-11-17 after CT lead re-route) ·
+19–27 mV (2026-11-26 before the CT unplug) · 35–41 mV (after the replug) · **24.3 mV mean / 88.8 mV peak (after today's fix)**.
+→ improved vs. the post-replug state, but ≈ 3–4× worse than the 17 Nov re-route and ≈ 5–10× worse than 19 Oct.
+
+Thresholds were **not** changed (suggested `inoise 7.28 A` is above the 3 A maximum and would hide real charging current).
+The measured floors were stored as diagnostic NVS keys `sensorcal/vnoise`, `sensorcal/inoise` (no effect on control).
+Welded-contactor risk: mean ghost 1.6–3.3 A is below the 4 A / 5 s rule, but window peaks reach ≈ 8.9 A — a sustained burst can still trip it.
