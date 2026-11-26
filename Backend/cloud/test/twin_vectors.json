@@ -1,0 +1,1304 @@
+{
+ "now_basic": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792908000000,
+   "window": null,
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792890000000,
+     "completionBand": {
+      "earliestMs": 1792890000000,
+      "latestMs": 1792890000000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 300,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792890000000,
+       "energyWh": 10000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": "NOW",
+   "notes": [
+    "Recommendation objective: earliest completion (no time-of-use prices, so cost is not optimised)."
+   ]
+  }
+ },
+ "flat_tariff_with_window": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792908000000,
+   "window": {
+    "startMin": 60,
+    "endMin": 360
+   },
+   "tariff": {
+    "type": "FLAT",
+    "pricePerKwh": 1.15,
+    "currency": "EGP"
+   },
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": {
+       "startMin": 60,
+       "endMin": 360
+      },
+      "tariffType": "FLAT",
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792890000000,
+     "completionBand": {
+      "earliestMs": 1792890000000,
+      "latestMs": 1792890000000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 300,
+     "estimatedCost": 11.5,
+     "currency": "EGP",
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792890000000,
+       "energyWh": 10000,
+       "pricePerKwh": 1.15
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": {
+       "startMin": 60,
+       "endMin": 360
+      },
+      "tariffType": "FLAT",
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792879200000,
+     "completionMs": 1792897200000,
+     "completionBand": {
+      "earliestMs": 1792897200000,
+      "latestMs": 1792897200000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 300,
+     "estimatedCost": 11.5,
+     "currency": "EGP",
+     "segments": [
+      {
+       "startMs": 1792879200000,
+       "endMs": 1792897200000,
+       "energyWh": 10000,
+       "pricePerKwh": 1.15
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": {
+       "startMin": 60,
+       "endMin": 360
+      },
+      "tariffType": "FLAT",
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": "NOW",
+   "notes": [
+    "Recommendation objective: earliest completion (no time-of-use prices, so cost is not optimised)."
+   ]
+  }
+ },
+ "tou_cheapest": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792908000000,
+   "window": null,
+   "tariff": {
+    "type": "TOU",
+    "currency": "EGP",
+    "periods": [
+     {
+      "startMin": 0,
+      "endMin": 360,
+      "pricePerKwh": 0.5
+     },
+     {
+      "startMin": 360,
+      "endMin": 0,
+      "pricePerKwh": 2
+     }
+    ]
+   },
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": "TOU",
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792890000000,
+     "completionBand": {
+      "earliestMs": 1792890000000,
+      "latestMs": 1792890000000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 300,
+     "estimatedCost": 8,
+     "currency": "EGP",
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792875600000,
+       "energyWh": 2000,
+       "pricePerKwh": 2
+      },
+      {
+       "startMs": 1792875600000,
+       "endMs": 1792890000000,
+       "energyWh": 8000,
+       "pricePerKwh": 0.5
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": "TOU",
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": "TOU",
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792875600000,
+     "completionMs": 1792893600000,
+     "completionBand": {
+      "earliestMs": 1792893600000,
+      "latestMs": 1792893600000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 300,
+     "estimatedCost": 5,
+     "currency": "EGP",
+     "segments": [
+      {
+       "startMs": 1792875600000,
+       "endMs": 1792893600000,
+       "energyWh": 10000,
+       "pricePerKwh": 0.5
+      }
+     ]
+    }
+   ],
+   "recommended": "CHEAPEST",
+   "notes": [
+    "Recommendation objective: lowest estimated energy cost among plans that meet the target before the deadline."
+   ]
+  }
+ },
+ "deadline_too_early": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792879200000,
+   "window": null,
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792879200000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "TARGET_NOT_REACHED_BEFORE_DEADLINE",
+     "deliveredWh": 4000,
+     "shortfallWh": 6000,
+     "startMs": 1792872000000,
+     "completionMs": null,
+     "completionBand": {
+      "earliestMs": null,
+      "latestMs": null,
+      "worstCaseFeasible": false
+     },
+     "chargingMinutes": 120,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792879200000,
+       "energyWh": 4000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792879200000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792879200000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": null,
+   "notes": []
+  }
+ },
+ "uncertainty_band": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792891800000,
+   "window": null,
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 20,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792891800000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 20
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792890000000,
+     "completionBand": {
+      "earliestMs": 1792887000000,
+      "latestMs": null,
+      "worstCaseFeasible": false
+     },
+     "chargingMinutes": 300,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792890000000,
+       "energyWh": 10000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792891800000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 20
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792891800000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 20
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": "NOW",
+   "notes": [
+    "Recommendation objective: earliest completion (no time-of-use prices, so cost is not optimised)."
+   ]
+  }
+ },
+ "overcurrent": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 5000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792908000000,
+   "window": null,
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 5000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 5000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [
+      "Vehicle current 21.7 A exceeds the wallbox limit 16 A — the ESP32 would trip (OVERCURRENT)."
+     ],
+     "feasible": false,
+     "reason": "CONSTRAINT_VIOLATION",
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792879200000,
+     "completionBand": {
+      "earliestMs": 1792879200000,
+      "latestMs": 1792879200000,
+      "worstCaseFeasible": false
+     },
+     "chargingMinutes": 120,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792879200000,
+       "energyWh": 10000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 5000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 5000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [
+      "Vehicle current 21.7 A exceeds the wallbox limit 16 A — the ESP32 would trip (OVERCURRENT)."
+     ],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 5000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 5000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [
+      "Vehicle current 21.7 A exceeds the wallbox limit 16 A — the ESP32 would trip (OVERCURRENT)."
+     ],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": null,
+   "notes": []
+  }
+ },
+ "house_blocked": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 10000,
+   "deadlineMs": 1792908000000,
+   "window": null,
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": {
+    "limitA": 20,
+    "loadA": 15
+   },
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load stays at the measured 15 A (limit 20 A).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [
+      "Vehicle current 8.7 A exceeds house headroom 5 A — the load manager would keep charging paused."
+     ],
+     "feasible": false,
+     "reason": "CONSTRAINT_VIOLATION",
+     "deliveredWh": 0,
+     "shortfallWh": 10000,
+     "startMs": null,
+     "completionMs": null,
+     "completionBand": {
+      "earliestMs": null,
+      "latestMs": null,
+      "worstCaseFeasible": false
+     },
+     "chargingMinutes": 0,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load stays at the measured 15 A (limit 20 A)."
+     ],
+     "warnings": [],
+     "violations": [
+      "Vehicle current 8.7 A exceeds house headroom 5 A — the load manager would keep charging paused."
+     ],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load stays at the measured 15 A (limit 20 A)."
+     ],
+     "warnings": [],
+     "violations": [
+      "Vehicle current 8.7 A exceeds house headroom 5 A — the load manager would keep charging paused."
+     ],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": null,
+   "notes": []
+  }
+ },
+ "odd_power_partial_slots": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 3333,
+   "powerBasis": "USER",
+   "targetWh": 7777,
+   "deadlineMs": null,
+   "window": null,
+   "tariff": {
+    "type": "FLAT",
+    "pricePerKwh": 1.15,
+    "currency": "EGP"
+   },
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 10,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 3333,
+      "powerBasis": "USER",
+      "targetWh": 7777,
+      "deadlineMs": null,
+      "window": null,
+      "tariffType": "FLAT",
+      "uncertaintyPct": 10
+     },
+     "assumptions": [
+      "Vehicle draws a constant 3333 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 7777,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792880400000,
+     "completionBand": {
+      "earliestMs": 1792879636363.6365,
+      "latestMs": 1792881333333.3333,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 140,
+     "estimatedCost": 8.94,
+     "currency": "EGP",
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792880400000,
+       "energyWh": 7777,
+       "pricePerKwh": 1.15
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 3333,
+      "powerBasis": "USER",
+      "targetWh": 7777,
+      "deadlineMs": null,
+      "window": null,
+      "tariffType": "FLAT",
+      "uncertaintyPct": 10
+     },
+     "assumptions": [
+      "Vehicle draws a constant 3333 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 3333,
+      "powerBasis": "USER",
+      "targetWh": 7777,
+      "deadlineMs": null,
+      "window": null,
+      "tariffType": "FLAT",
+      "uncertaintyPct": 10
+     },
+     "assumptions": [
+      "Vehicle draws a constant 3333 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": "NOW",
+   "notes": [
+    "Recommendation objective: earliest completion (no time-of-use prices, so cost is not optimised)."
+   ]
+  }
+ },
+ "window_across_midnight_no_deadline": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2000,
+   "powerBasis": "USER",
+   "targetWh": 15000,
+   "deadlineMs": null,
+   "window": {
+    "startMin": 1380,
+    "endMin": 300
+   },
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 15000,
+      "deadlineMs": null,
+      "window": {
+       "startMin": 1380,
+       "endMin": 300
+      },
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 15000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792899000000,
+     "completionBand": {
+      "earliestMs": 1792899000000,
+      "latestMs": 1792899000000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 450,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792899000000,
+       "energyWh": 15000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 15000,
+      "deadlineMs": null,
+      "window": {
+       "startMin": 1380,
+       "endMin": 300
+      },
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 15000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792963800000,
+     "completionBand": {
+      "earliestMs": 1792963800000,
+      "latestMs": 1792963800000,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 450,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792893600000,
+       "energyWh": 12000,
+       "pricePerKwh": null
+      },
+      {
+       "startMs": 1792958400000,
+       "endMs": 1792963800000,
+       "energyWh": 3000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2000,
+      "powerBasis": "USER",
+      "targetWh": 15000,
+      "deadlineMs": null,
+      "window": {
+       "startMin": 1380,
+       "endMin": 300
+      },
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2000 W while charging (USER).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": "NOW",
+   "notes": [
+    "Recommendation objective: earliest completion (no time-of-use prices, so cost is not optimised)."
+   ]
+  }
+ },
+ "measured_simulated": {
+  "input": {
+   "startMs": 1792872000000,
+   "tzOffsetMin": 180,
+   "powerW": 2300,
+   "powerBasis": "MEASURED_SIMULATED",
+   "targetWh": 10000,
+   "deadlineMs": 1792908000000,
+   "window": null,
+   "tariff": null,
+   "voltageV": 230,
+   "chargerLimitA": 16.5,
+   "house": null,
+   "uncertaintyPct": 0,
+   "stepMin": 5
+  },
+  "expected": {
+   "label": "SIMULATED",
+   "results": [
+    {
+     "label": "SIMULATED",
+     "strategy": "NOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2300,
+      "powerBasis": "MEASURED_SIMULATED",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2300 W while charging (MEASURED_SIMULATED).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data).",
+      "No tariff configured — cost not estimated."
+     ],
+     "warnings": [
+      "Power comes from a SIMULATED meter, not a real measurement."
+     ],
+     "violations": [],
+     "feasible": true,
+     "reason": null,
+     "deliveredWh": 10000,
+     "shortfallWh": 0,
+     "startMs": 1792872000000,
+     "completionMs": 1792887652173.913,
+     "completionBand": {
+      "earliestMs": 1792887652173.913,
+      "latestMs": 1792887652173.913,
+      "worstCaseFeasible": true
+     },
+     "chargingMinutes": 260.9,
+     "estimatedCost": null,
+     "currency": null,
+     "segments": [
+      {
+       "startMs": 1792872000000,
+       "endMs": 1792887652173.913,
+       "energyWh": 10000,
+       "pricePerKwh": null
+      }
+     ]
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "WINDOW",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2300,
+      "powerBasis": "MEASURED_SIMULATED",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2300 W while charging (MEASURED_SIMULATED).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [
+      "Power comes from a SIMULATED meter, not a real measurement."
+     ],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_WINDOW",
+     "segments": []
+    },
+    {
+     "label": "SIMULATED",
+     "strategy": "CHEAPEST",
+     "method": "Deterministic slot simulation (5-min slots), constant vehicle power, on/off switching only.",
+     "inputs": {
+      "powerW": 2300,
+      "powerBasis": "MEASURED_SIMULATED",
+      "targetWh": 10000,
+      "deadlineMs": 1792908000000,
+      "window": null,
+      "tariffType": null,
+      "uncertaintyPct": 0
+     },
+     "assumptions": [
+      "Vehicle draws a constant 2300 W while charging (MEASURED_SIMULATED).",
+      "Energy is measured at the wallbox (AC side); battery-side energy is lower by the charging losses.",
+      "House load not modelled (no real house CT data)."
+     ],
+     "warnings": [
+      "Power comes from a SIMULATED meter, not a real measurement."
+     ],
+     "violations": [],
+     "feasible": false,
+     "reason": "NO_TIME_OF_USE_TARIFF",
+     "segments": []
+    }
+   ],
+   "recommended": "NOW",
+   "notes": [
+    "Recommendation objective: earliest completion (no time-of-use prices, so cost is not optimised)."
+   ]
+  }
+ }
+}
