@@ -8,7 +8,7 @@ Edge AI anomaly detection, a Flutter mobile app, a cloud backend and Digital Twi
 
 | Component | Version |
 |---|---|
-| ESP32 firmware | 1.6.1 (`FW_VERSION` in `src/config.h`) |
+| ESP32 firmware | 1.7.0 (`FW_VERSION` in `src/config.h`) |
 | Flutter app | 1.7.0+9 |
 | Backend | Node.js 22 serverless function + Neon Postgres (deployment #3) |
 | Edge AI anomaly model | `anomaly-v2.0.0-egypt-evonly` (K-means, k = 4) |
@@ -135,7 +135,15 @@ Details: [`Hardware/`](Hardware) — `GPIO_MAP.md`, `HARDWARE_INTEGRATION.md`, `
 - **Power path:** 230 V → MCB → RCCB → VA-Protector → contactor main contacts → IEC 60309 outlet → Mode 2 charger.
 - **Isolation of control:** the relay drives the **contactor coil only**; it never carries charging current. 230 V and low-voltage wiring are kept separate.
 - **Sensors are isolated:** current transformer (SCT-013) and voltage transformer module (ZMPT101B).
-- **Delivery firmware keeps the relay permanently OFF** (`RELAY_HW_DISABLED=1`, GPIO12 held LOW). The relay switches only in DEMO builds; this is enforced with a compile-time `static_assert`.
+- **Delivery firmware keeps the relay permanently OFF** (`RELAY_HW_DISABLED=1`, GPIO12 held LOW). The relay can switch only in the
+  `DEMO_MODE` build (approved demo, 60 s) or the `MAINS_COMMISSIONED` build, which does not compile without `-DHW_CHECKLIST_SIGNED=1`
+  — the signed hardware checklist in [`Hardware/RELAY_CONTACTOR_COMMISSIONING.md`](Hardware/RELAY_CONTACTOR_COMMISSIONING.md). Enforced with
+  compile-time `static_assert`/`#error` (host-tested: `test_build_profiles`). [IMPLEMENTED]
+- **Coil interlock (fw 1.7.0):** GPIO12 is HIGH only while the relay logic is ON (RFID-authorized START) **and** there is no blocking
+  fault, the control loop heartbeat is < 2 s old (also checked by an independent `esp_timer` guard), a valid measurement is < 2 s old,
+  the grid was present at turn-on, no simulation/test override is active and the profile's max ON time is not reached. Any drop is
+  latched until the controller switches OFF. Relay-live builds contain no simulation hooks. [IMPLEMENTED, host-tested; not HW-tested with the coil]
+- **AI is advisory only:** AI-originated commands (`ai-` IDs) may only STOP/PAUSE — enforced by the backend and again by the ESP32.
 - **Boot safety:** relay stays OFF across 5× EN reset and 2× power cycle. [TESTED-HW]
 - **Software supervision** ([IMPLEMENTED], not HW-tested — no variac or load available):
   over-current > limit + 0.5 A for 2 s; over-voltage > 253 V; grid present ≥ 150 V; current limit 6–25 A (default 20 A);
@@ -153,11 +161,11 @@ Location: [`Firmware/Main/smartcharge_wallbox/`](Firmware/Main/smartcharge_wallb
 - States: `IDLE`, `AUTH_REQUIRED`, `AUTHENTICATING`, `READY`, `CHARGING`, `PAUSED`, `GRID_OFF`, `FAULT`, `COMPLETED`.
 - Build: image 1,383,739 B (70 %) of the 1,966,080 B app partition, static RAM 93,888 B, partition scheme `min_spiffs`, NVS only.
 - Measured free stack (B): anomaly 5340/6144, metering 4876/6144, cloud 11696/12288, rfid 3008/4096, loop 5420/8192. [TESTED-HW]
-- Build-time switches in `src/config.h`: `HW_SIMULATED`, `RFID_SIMULATED`, meter source (`METER_SIMULATED` / real ADC), `RELAY_HW_DISABLED`.
+- Build-time switches in `src/config.h`: `HW_SIMULATED`, `RFID_BACKEND`, `METER_BACKEND`, `RELAY_HW_DISABLED`, `DEMO_MODE`, `MAINS_COMMISSIONED` (+ `HW_CHECKLIST_SIGNED`).
 
 Also in this folder:
 - [`Firmware/Bringup-Sketches/`](Firmware/Bringup-Sketches) — standalone hardware bring-up sketches (relay, relay click, sensors, TFT pins/probe/test).
-- [`Firmware/Host-Unit-Tests/`](Firmware/Host-Unit-Tests) — 10 host-compiled C++ test suites (`run_all.sh`).
+- [`Firmware/Host-Unit-Tests/`](Firmware/Host-Unit-Tests) — 12 host test suites (`run_all.sh`), incl. `test_coil_interlock` and `test_build_profiles`.
 - [`Firmware/Libraries/`](Firmware/Libraries) — required Arduino library versions.
 
 ## 8. RFID Authentication
@@ -361,9 +369,9 @@ Flashing notes: [`Documentation/Guides/FLASH.md`](Documentation/Guides/FLASH.md)
 
 | Suite | Result |
 |---|---|
-| Firmware host tests (10 suites) | **301/301** checks |
-| Flutter tests (app 1.7.0) | **362 passed**, 2 skipped; `flutter analyze`: no issues |
-| Backend `npm test` | **98/98** |
+| Firmware host tests (12 suites, fw 1.7.0) | **656/656** checks (incl. coil interlock, min ON/OFF, build-profile isolation) |
+| Flutter tests (app 1.7.0 + 2026-11-26 changes) | **368 passed**, 2 skipped; `flutter analyze`: no issues |
+| Backend `npm test` | **112/112** (incl. `ai_safety.test.js`) |
 | Edge AI pytest | **70 passed**, 1 skipped (slow retrain) |
 | Real RFID cards | **5/5** [TESTED-HW] |
 | Voltage calibration | **5/5** within ±1 % [TESTED-HW] |
@@ -376,6 +384,9 @@ Reports: [`Testing/`](Testing) (`10_Test_Report.md`, `19_Compliance_Matrix.md`, 
 Bench scripts used on the hardware: [`Testing/Bench-Tools/`](Testing/Bench-Tools).
 
 ## 18. Known Limitations
+
+- The relay → contactor-coil stage (fw 1.7.0 coil interlock, 30 s min ON/OFF, 24 h session limit) is **host-tested and compiled only** — not tested on hardware. Procedure: [`Hardware/HARDWARE_TEST_PROCEDURE.md`](Hardware/HARDWARE_TEST_PROCEDURE.md).
+- Load management is implemented but inactive: no house current sensor is fitted.
 
 - The contactor main contacts have **never switched a load**, and **no EV has been charged** through the prototype.
 - The **current channel is not calibrated** — no current, power or energy accuracy is claimed.
@@ -408,7 +419,7 @@ Full list: [`Documentation/Guides/11_Known_Limitations.md`](Documentation/Guides
 ```
 SMARTCHARGE-Smart-EV-Wallbox/
 ├── Firmware/
-│   ├── Main/smartcharge_wallbox/   ESP32 sketch (Arduino IDE / arduino-cli), firmware 1.6.1
+│   ├── Main/smartcharge_wallbox/   ESP32 sketch (Arduino IDE / arduino-cli), firmware 1.7.0
 │   ├── Bringup-Sketches/           hardware bring-up sketches (relay, sensors, TFT)
 │   ├── Host-Unit-Tests/            host-compiled C++ unit tests
 │   └── Libraries/                  required Arduino library versions

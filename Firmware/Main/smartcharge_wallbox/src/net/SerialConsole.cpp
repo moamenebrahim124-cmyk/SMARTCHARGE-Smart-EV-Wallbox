@@ -131,8 +131,8 @@ void SerialConsole::execute(String line) {
   } else if (cmd == "house") {
     // house | house sim <A> | house sim invalid | house sim off | house limit <A>
     StateLock lock;
-    if (n >= 3 && t[1] == "sim" && DEMO_MODE) {
-      Serial.println("ERR house sim is disabled in DEMO_MODE (live data only)");
+    if (n >= 3 && t[1] == "sim" && RELAY_LIVE) {
+      Serial.println("ERR house sim is disabled in relay-live builds (live data only)");
     } else if (n >= 3 && t[1] == "sim") {
       if (t[2] == "off") wb_.setHouseSim(NAN, false);
       else if (t[2] == "invalid") wb_.setHouseSim(NAN, true);

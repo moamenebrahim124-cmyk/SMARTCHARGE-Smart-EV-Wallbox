@@ -16,6 +16,7 @@ void WallboxController::begin() {
   contactor_.begin();
   rfid_.begin();
   contactor_.command(false);  // always boot with the contactor open
+  sw_.boot(millis());         // no coil ON within the min OFF time after a reset
   state_ = ChargingState::Idle;
   guard_.clear();
   bootId_ = esp_random();
@@ -104,6 +105,13 @@ Reject WallboxController::startCharging(const char* authId) {
   if (pre != Reject::None) return pre;
   if (state_ == ChargingState::Paused) return resumeCharging();
   if (state_ != ChargingState::Ready) return Reject::NotAuthorized;
+  // Anti-chatter: no coil ON within the minimum OFF time. Rejected BEFORE the
+  // authorization is consumed, so the same card grant can START a bit later.
+  syncSwitch(millis());
+  if (const uint32_t wait = sw_.onBlockedForMs(millis())) {
+    log("INFO", Severity::Warning, "START refused: contactor minimum OFF time, %lu s left.", (unsigned long)((wait + 999) / 1000));
+    return Reject::MinSwitchInterval;
+  }
   // Bound to the current authorization: a START from an earlier flow, a
   // previous session or a replay never matches (single use, 60 s).
   const StartCheck chk = guard_.consume(authId, millis());
@@ -139,6 +147,11 @@ Reject WallboxController::resumeCharging() {
   const Reject pre = preconditions();
   if (pre != Reject::None) return pre;
   if (state_ != ChargingState::Paused) return Reject::InvalidState;
+  syncSwitch(millis());
+  if (const uint32_t wait = sw_.onBlockedForMs(millis())) {
+    log("INFO", Severity::Warning, "RESUME refused: contactor minimum OFF time, %lu s left.", (unsigned long)((wait + 999) / 1000));
+    return Reject::MinSwitchInterval;
+  }
   contactor_.command(true);
   state_ = ChargingState::Charging;
   log("CHARGING_STARTED", Severity::Success, "Charging resumed.");
@@ -483,8 +496,10 @@ void WallboxController::tick() {
     // is bad). Power / energy and the stale-measurement timer need BOTH
     // channels valid (windowValid), exactly as before.
     updateLoadManagement(m, m.atMs);
-#if DEMO_MODE
-    if (!m.windowValid && contactor_.commanded()) {
+#if RELAY_LIVE
+    // Relay-live builds (DEMO / commissioned): any invalid window (an installed
+    // channel invalid) while the coil is commanded ON ends the session at once.
+    if (!m.supervisionValid && contactor_.commanded()) {
       log("FAULT_RAISED", Severity::Critical, "Invalid measurement (%s) while energized. Relay OFF.", m.invalidReason);
       if (active_) endSession(SessionStatus::Fault, ChargingState::Fault); else contactor_.command(false);
     }
@@ -512,8 +527,10 @@ void WallboxController::tick() {
 void WallboxController::processMeasurement(const Measurement& m) {
   // dt and the stale-measurement timer only advance on fully valid windows
   // (both channels), as before the per-channel change.
+  // Without a voltage sensor the current channel alone keeps supervision alive
+  // (power / energy stay unavailable: powerW is NAN).
   uint32_t dt = 0;
-  if (m.windowValid) {
+  if (m.supervisionValid) {
     dt = lastWindowMs_ ? m.atMs - lastWindowMs_ : 0;
     lastWindowMs_ = m.atMs;
   }
@@ -548,7 +565,7 @@ void WallboxController::processMeasurement(const Measurement& m) {
   // Undervoltage is NOT a fault any more (Run 6): see the UV policy below.
   if (m.voltageValid && m.gridPresent && grid_) {
     const bool bad = m.voltageV > cfg::kVoltageMaxV;
-    const int n = (DEMO_MODE && contactor_.commanded()) ? 1 : cfg::kVoltageRangeWindows;
+    const int n = (RELAY_LIVE && contactor_.commanded()) ? 1 : cfg::kVoltageRangeWindows;
     voltageRangeVotes_ = bad ? max(1, voltageRangeVotes_ + 1) : min(-1, voltageRangeVotes_ - 1);
     if (bad && voltageRangeVotes_ >= n && !(faults_ & F_VOLTAGE_OUT_OF_RANGE)) {
       log("FAULT_RAISED", Severity::Critical, "Supply voltage %.0f V above %.0f V.", m.voltageV, cfg::kVoltageMaxV);
@@ -612,10 +629,11 @@ void WallboxController::updateLoadManagement(const Measurement& m, uint32_t now)
     lastContactorCmd_ = cmd;
     lm_.noteSwitch(now);
   }
+  syncSwitch(now);
 
   // House reading: simulation override, else the house CT channel.
   const bool sim = houseSimActive();
-  const bool valid = sim ? !houseSimInvalid_ : (m.windowValid && m.houseCurrentValid && !isnan(m.houseCurrentA));
+  const bool valid = sim ? !houseSimInvalid_ : (m.supervisionValid && m.houseCurrentValid && !isnan(m.houseCurrentA));
   const float houseA = sim ? (houseSimInvalid_ ? NAN : houseSimA_) : m.houseCurrentA;
   lm_.update(valid, houseA, now);
 
@@ -639,8 +657,10 @@ void WallboxController::updateLoadManagement(const Measurement& m, uint32_t now)
         wire(st), lmReason_[0] ? ": " : "", lmReason_);
   }
 
-  // Act: pause immediately (OFF is never delayed) ...
-  if (st != LmState::Ok && !(st == LmState::Unavailable && !lmEnforced()) && state_ == ChargingState::Charging) {
+  // Act: pause (a load-management pause is NOT protective: it waits for the
+  // contactor minimum ON time; every protective OFF elsewhere is immediate) ...
+  if (st != LmState::Ok && !(st == LmState::Unavailable && !lmEnforced()) && state_ == ChargingState::Charging &&
+      sw_.autoOffBlockedForMs(now) == 0) {
     contactor_.command(false);
     state_ = ChargingState::Paused;
     pausedByLm_ = true;
@@ -661,7 +681,7 @@ void WallboxController::autoResume(uint32_t now) {
   const LmState st = lm_.state();
   in.lmOk = st == LmState::Ok || (st == LmState::Unavailable && !lmEnforced());
   in.uvOk = uv_.chargingAllowed();
-  in.minSwitchElapsed = lm_.msUntilSwitchAllowed(now) == 0;
+  in.minSwitchElapsed = lm_.msUntilSwitchAllowed(now) == 0 && sw_.onBlockedForMs(now) == 0;
   in.preconditionsOk = in.paused && preconditions() == Reject::None;
   if (autoResumeAllowed(in)) {
     const bool byUv = pausedByUv_;
@@ -677,6 +697,15 @@ void WallboxController::autoResume(uint32_t now) {
 void WallboxController::supervise(uint32_t now) {
   if (state_ == ChargingState::Charging && prevState_ != ChargingState::Charging) chargingSinceMs_ = now;
   prevState_ = state_;
+#if MAINS_COMMISSIONED
+  // Clean session limit (24 h), well before the coil interlock's hard backstop.
+  if (state_ == ChargingState::Charging && now - chargingSinceMs_ >= cfg::kCommissionedMaxSessionMs) {
+    endSession(SessionStatus::AutoStopped, ChargingState::Completed);
+    log("CHARGING_STOPPED", Severity::Info, "Maximum session time %lu h reached. Contactor OFF.",
+        (unsigned long)(cfg::kCommissionedMaxSessionMs / 3600000UL));
+    return;
+  }
+#endif
 #if DEMO_MODE
   if (state_ == ChargingState::Charging && now - chargingSinceMs_ >= cfg::kDemoMaxChargingMs) {
     endSession(SessionStatus::AutoStopped, ChargingState::Completed);

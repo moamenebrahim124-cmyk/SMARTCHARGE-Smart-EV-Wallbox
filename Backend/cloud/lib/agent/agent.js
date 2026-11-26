@@ -7,6 +7,7 @@
 // actions and never counts as authorization.
 import { createAnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic.js';
 import { createGeminiAdapter, DEFAULT_GEMINI_MODEL } from './gemini.js';
+import { annotateReply } from './evidence.js';
 import { buildTools, executeTool } from './tools.js';
 
 export const DEFAULT_MODEL = DEFAULT_ANTHROPIC_MODEL;
@@ -18,7 +19,7 @@ export const MAX_MALFORMED_RETRIES = 1;
 export const SYSTEM_PROMPT = `You are the charging agent of the SmartCharge ESP32 EV wallbox (Mission Control).
 
 What this hardware is:
-- A single AC outlet switched by a contactor/relay. No control pilot: it cannot read the vehicle battery, state of charge, capacity or range, and it cannot set the charging current — only switch on/off.
+- A single AC outlet switched by a contactor whose coil is driven by a relay on the ESP32. No control pilot: it cannot read the vehicle battery, state of charge, capacity or range, and it cannot set the charging current — only switch on/off.
 - Charging can only be STARTED by an RFID tap at the wallbox. You can never start charging.
 - Electrical values carry provenance: REAL, UNVERIFIED (current channel not calibrated), SIMULATED (simulated meter) or UNKNOWN. Freshness: LIVE, STALE, OFFLINE, UNKNOWN.
 
@@ -28,7 +29,8 @@ Rules:
 - Always say when a number is SIMULATED, an ESTIMATE, UNVERIFIED or STALE. Label Digital Twin results as simulations.
 - Do not call a plan optimal; use the recommendation objective the simulation states.
 - For a charging goal, call create_charging_mission (the user approves it in the app). Use compare_charging_strategies to explain trade-offs.
-- For stop/pause/resume, call request_contactor_state_change. It only creates a proposal; tell the user it needs their approval in the app and may be blocked by safety checks. Never claim it was executed.
+- For stop/pause, call request_contactor_state_change. It only creates a proposal; tell the user it needs their approval in the app and may be blocked by safety checks. Never claim it was executed.
+- You can never start or resume charging, and never energize the relay/contactor. To resume, the user presses RESUME in the app; to start, they tap their RFID card at the wallbox.
 - Diagnosis: use diagnose_fault and report each finding's classification. Never declare a sensor, contactor or protection circuit healthy from software data.
 - Safety first: if anything is uncertain, recommend the conservative action (stop / inspect) and never suggest bypassing RFID, interlocks or ESP32 limits.
 - Be concise. Use short paragraphs or bullets. Times are local to the user.`;
@@ -121,9 +123,19 @@ export function createAgentRunner({ client = null, geminiClient = null, env = {}
     if (error && !texts.length) {
       return { status: 502, body: { ok: false, reason: error, toolCalls, proposals, missions } };
     }
+    // Deterministic post-processing (never parsed for actions): where the data
+    // came from, and a correction for battery-% claims the user did not make.
+    const userTexts = [message, ...history.filter((h) => h.role === 'user').map((h) => h.content)];
+    const annotated = annotateReply({ reply: texts.join('\n\n'), toolCalls, userTexts });
+    if (annotated.claimGuard.socClaimsFlagged.length) {
+      await service.audit(deviceId, 'agent', 'claim_guard', 'flagged', { socClaimsFlagged: annotated.claimGuard.socClaimsFlagged });
+    }
     return {
       status: 200,
-      body: { ok: true, reply: texts.join('\n\n'), incomplete: error, toolCalls, proposals, missions, provider: adapter.provider, model: adapter.model },
+      body: {
+        ok: true, reply: annotated.reply, evidence: annotated.evidence, claimGuard: annotated.claimGuard,
+        advisoryOnly: true, incomplete: error, toolCalls, proposals, missions, provider: adapter.provider, model: adapter.model,
+      },
     };
   }
 

@@ -93,6 +93,10 @@ Per-channel rules (fw 1.6.0, `metering/ChannelValidity.h`): an invalid channel's
 | `seq` | monotonic counter (detects dropped frames) |
 | `device.source` | `SIMULATED` or `REAL`: where the electrical values come from |
 | `device.hw` | per-subsystem source: `{"measurement":"SIMULATED","contactor":"SIMULATED","rfid":"MFRC522"}` (informational) |
+| `device.hw.relay` | contactor-coil relay build mode: `DISABLED` (GPIO12 held LOW) · `GPIO12_DEMO` · `GPIO12` (commissioned) |
+| `device.hw.relayOutput` / `relayBlock` (fw 1.7.0, additive) | actual coil-driver pin level `ON`/`OFF` (software-reported; no auxiliary contact) and the coil-interlock reason: `NONE` `HW_DISABLED` `LOGIC_OFF` `FAULT` `HEARTBEAT_LOST` `MEASUREMENT_STALE` `NO_GRID` `SIMULATION_ACTIVE` `MAX_ON_TIME` |
+| `device.hw.contactor` | `SIMULATED` (default build) or `INFERRED` (relay-live builds: feedback = coil output) |
+| `device.hw.voltageSensor` (fw 1.7.0) | `ZMPT101B` · `NOT_INSTALLED` · `SIMULATED`. With `NOT_INSTALLED`: `sensors.voltage = "NOT_INSTALLED"`, `sensors.detail.voltage.state = "NOT_INSTALLED"`, `measurements.voltageV/powerW/energyWh/frequencyHz/powerFactor = null`, `power.grid = null`, `power.gridMeasured = false`, session `energyWh/avgPowerW/peakPowerW = null` |
 
 ### 3.2 `event`
 
@@ -126,7 +130,7 @@ Reply to every `cmd`, correlated by `id`.
 ```
 
 `reason`: `NOT_AUTHORIZED` `GRID_UNAVAILABLE` `SENSOR_FAULT` `ACTIVE_FAULT` `INVALID_STATE`
-`BUSY` `UNSUPPORTED` `UNKNOWN`. The app times out after 5 s.
+`BUSY` `UNSUPPORTED` `UNKNOWN` `STALE_AUTHORIZATION` `DUPLICATE` `HOUSE_LOAD_HIGH` `HOUSE_CT_UNAVAILABLE` `UNDERVOLTAGE` `OFFLINE` `MIN_SWITCH_INTERVAL` (fw 1.7.0). The app times out after 5 s.
 
 ## 4. App → Wallbox: `cmd`
 
@@ -186,6 +190,17 @@ Session record (in `GET_SESSION(S)`):
    the `offline` block of `/api/v1/hello`, or the cloud sync body. Telemetry: `link {state, remoteCommands, sinceS,
    outages, buffer{samples, capacity, bytes, intervalS, endedSessions}}`; `device.stack.<task>{free,size}` (bytes).
    Full rules: `firmware/docs/SUPPLY_AND_COMM_POLICY.md`.
+10. **Contactor coil (fw 1.7.0):** GPIO12 drives a relay that switches ONLY the contactor coil. The coil is
+    energized only while RelayLogic is ON and the coil interlock holds (no blocking fault, loop heartbeat < 2 s,
+    valid measurement < 2 s old, grid present at turn-on, no simulation override, profile max ON time); any drop is
+    latched until the controller switches OFF. Default builds hold GPIO12 LOW permanently.
+    See `firmware/docs/RELAY_CONTACTOR_COMMISSIONING.md`.
+12. **Contactor anti-chatter (fw 1.7.0):** no coil ON within 30 s of the last OFF or a reboot — START/RESUME
+    are rejected with `MIN_SWITCH_INTERVAL` (the RFID authorization is not consumed); a load-management pause waits until
+    the coil has been ON for 30 s. STOP, faults, grid loss, undervoltage and the coil interlock are never delayed.
+11. **AI-originated commands (fw 1.7.0):** a command whose `id` starts with `ai-` (an AI proposal approved by
+    the user, queued by the backend) may only be `STOP_CHARGING`, `PAUSE_CHARGING` or `GET_*`; anything else is
+    rejected with `NOT_AUTHORIZED`.
 
 ## 6. Measurement notes (ESP32 side)
 

@@ -118,7 +118,10 @@ void MeasurementEngine::run() {
     const bool hasVp = vs_.pinStats(vp), hasIp = cs_.pinStats(ip);
     const float vMean = hasVp ? vp.meanMv : (L.midLowMv + L.midHighMv) / 2;
     const float iMean = hasIp ? ip.meanMv : (L.midLowMv + L.midHighMv) / 2;
-    chv::State vSt = chv::classifyVoltage(vs_.rawStatus(), vMean, r.vrms, r.freqHz, noAcV_, L);
+    // No voltage sensor fitted (VOLTAGE_MEASURED=0): the channel is NOT_INSTALLED —
+    // never NO_AC (that would claim a measured "no supply"), never a fault.
+    chv::State vSt = VOLTAGE_MEASURED ? chv::classifyVoltage(vs_.rawStatus(), vMean, r.vrms, r.freqHz, noAcV_, L)
+                                      : chv::State::NotInstalled;
     chv::State iSt = chv::classifyCurrentRaw(cs_.rawStatus(), iMean, L);
 
     Measurement m;
@@ -143,6 +146,8 @@ void MeasurementEngine::run() {
       carFilter_.reset();
     }
     m.currentValid = chv::valid(iSt);
+    m.voltageInstalled = VOLTAGE_MEASURED;
+    m.supervisionValid = m.currentValid && (m.voltageValid || !VOLTAGE_MEASURED);
     m.voltageState = static_cast<uint8_t>(vSt);
     m.currentState = static_cast<uint8_t>(iSt);
 
@@ -156,7 +161,7 @@ void MeasurementEngine::run() {
     }
     if (d.anyInvalid) {
       int n = 0;
-      if (!m.voltageValid) n += snprintf(m.invalidReason + n, sizeof(m.invalidReason) - n, "V %s", chv::wire(vSt));
+      if (!m.voltageValid && VOLTAGE_MEASURED) n += snprintf(m.invalidReason + n, sizeof(m.invalidReason) - n, "V %s", chv::wire(vSt));
       if (!m.currentValid && n < (int)sizeof(m.invalidReason))
         snprintf(m.invalidReason + n, sizeof(m.invalidReason) - n, "%sI_car %s", n ? "; " : "", chv::wire(iSt));
     }
@@ -164,12 +169,12 @@ void MeasurementEngine::run() {
     if (real) {
       // Debounced per channel: kSensorFaultWindows invalid windows raise the
       // channel fault, as many valid windows clear it (F6: now reachable).
-      vDeb_.update(m.voltageValid, cfg::kSensorFaultWindows);
+      vDeb_.update(m.voltageValid || !VOLTAGE_MEASURED, cfg::kSensorFaultWindows);
       iDeb_.update(m.currentValid, cfg::kSensorFaultWindows);
       m.voltageFault = vDeb_.fault;
       m.currentFault = iDeb_.fault;
       m.sensorFault = m.voltageFault || m.currentFault;
-      if (d.anyInvalid) {
+      if (!m.supervisionValid) {
         invalidWindows_++;
         houseFilter_.reset();
       }
@@ -177,7 +182,7 @@ void MeasurementEngine::run() {
       m.voltageFault = !m.voltageValid;  // simulated sensor failure: immediate (unchanged)
       m.currentFault = !m.currentValid;
     }
-    if (hs_ && m.voltageValid) {
+    if (hs_ && (m.voltageValid || !VOLTAGE_MEASURED)) {  // house current needs no voltage; house power does
       m.houseCurrentValid = hs_->healthy();
       if (m.houseCurrentValid) {
         const auto rh = PowerCalculator::compute(gV, gH, gT, cfg::kWindowSamples);

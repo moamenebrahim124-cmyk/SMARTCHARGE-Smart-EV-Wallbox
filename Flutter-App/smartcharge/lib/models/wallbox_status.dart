@@ -33,6 +33,10 @@ enum SensorStatus {
   ok('OK'),
   invalid('INVALID'),
   error('ERROR'),
+
+  /// No sensor fitted on this channel (firmware build config): values are
+  /// unavailable, which is not a fault.
+  notInstalled('NOT_INSTALLED'),
   unknown('UNKNOWN');
 
   const SensorStatus(this.wire);
@@ -122,6 +126,10 @@ class WallboxStatus {
     this.deviceLink,
     this.offlineBufferSamples,
     this.sensors,
+    this.relayMode,
+    this.relayOutputOn,
+    this.relayBlock,
+    this.gridMeasured = true,
   });
 
   final String deviceId;
@@ -188,6 +196,26 @@ class WallboxStatus {
   /// that do not provide it.
   final SensorReport? sensors;
 
+  /// Contactor-coil relay driver as built (`device.hw.relay`): DISABLED (GPIO12
+  /// held LOW, coil never energized) | GPIO12_DEMO | GPIO12. Null for old firmware.
+  final String? relayMode;
+
+  /// Actual coil-driver pin level reported by firmware >= 1.7.0 (software-
+  /// reported; there is no auxiliary contact to confirm the contactor itself).
+  final bool? relayOutputOn;
+
+  /// Why the coil output is OFF (`device.hw.relayBlock`), e.g. HW_DISABLED,
+  /// LOGIC_OFF, FAULT, HEARTBEAT_LOST, MEASUREMENT_STALE; NONE while ON.
+  final String? relayBlock;
+
+  /// False when the wallbox has no voltage sensor (`power.gridMeasured`): grid
+  /// presence is then NOT measured and must be shown as "not measured".
+  /// [gridAvailable] is true in that case only in the sense "no loss detected".
+  final bool gridMeasured;
+
+  /// Grid text for the UI that never claims an unmeasured grid.
+  String get gridLabel => !gridMeasured ? 'Not measured (no voltage sensor)' : (gridAvailable ? 'Available' : 'Lost');
+
   bool get sensorsHealthy => voltageSensorStatus == SensorStatus.ok && currentSensorStatus == SensorStatus.ok;
 
   static const unknown = WallboxStatus(
@@ -231,6 +259,10 @@ class WallboxStatus {
     String? deviceLink,
     int? offlineBufferSamples,
     SensorReport? sensors,
+    String? relayMode,
+    bool? relayOutputOn,
+    String? relayBlock,
+    bool? gridMeasured,
   }) {
     return WallboxStatus(
       deviceId: deviceId ?? this.deviceId,
@@ -259,6 +291,19 @@ class WallboxStatus {
       deviceLink: deviceLink ?? this.deviceLink,
       offlineBufferSamples: offlineBufferSamples ?? this.offlineBufferSamples,
       sensors: sensors ?? this.sensors,
+      relayMode: relayMode ?? this.relayMode,
+      relayOutputOn: relayOutputOn ?? this.relayOutputOn,
+      relayBlock: relayBlock ?? this.relayBlock,
+      gridMeasured: gridMeasured ?? this.gridMeasured,
     );
   }
 }
+
+/// Human-readable contactor-coil relay build mode (`device.hw.relay`).
+String relayModeLabel(String? mode) => switch (mode) {
+      null => 'Not reported',
+      'DISABLED' => 'Disabled — GPIO12 held LOW, coil never energized',
+      'GPIO12_DEMO' => 'Enabled (demo build, 60 s limit)',
+      'GPIO12' => 'Enabled (commissioned build)',
+      _ => mode,
+    };

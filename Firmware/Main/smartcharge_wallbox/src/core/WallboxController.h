@@ -14,6 +14,7 @@
 #include "CommLink.h"
 #include "LoadManager.h"
 #include "StartGuard.h"
+#include "SwitchTiming.h"
 #include "Records.h"
 #include "UndervoltagePolicy.h"
 #include "WeldedDetector.h"
@@ -107,6 +108,10 @@ class WallboxController {
   void logRejectedCommand(const char* cmd, const char* id, Reject r);
   uint16_t faults() const { return faults_; }
   bool gridAvailable() const { return grid_; }
+  /// Coil interlock inputs: time of the newest fully valid measurement window
+  /// (0 = none since boot) and whether a simulation / test override is active.
+  uint32_t lastValidWindowMs() const { return lastWindowMs_; }
+  bool simulationOverrideActive() const { return houseSimActive(); }
   bool backupActive() const { return supply_.onBackup(); }
   const Measurement& measurement() const { return m_; }
   double energyWh() const { return energy_.wh(); }
@@ -163,6 +168,8 @@ class WallboxController {
 
   // House load management.
   LoadManager lm_;
+  SwitchTiming sw_{cfg::kContactorMinOnMs, cfg::kContactorMinOffMs};  // anti-chatter (min ON / min OFF)
+  void syncSwitch(uint32_t now) { sw_.note(contactor_.commanded(), now); }
   bool pausedByLm_ = false;          // session paused by load management (auto-resume)
   bool pausedByUv_ = false;          // session paused by the undervoltage policy (auto-resume)
   UndervoltagePolicy uv_;

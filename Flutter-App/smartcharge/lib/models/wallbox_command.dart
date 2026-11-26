@@ -43,6 +43,10 @@ enum CommandRejection {
   /// Remote command refused: the wallbox link is OFFLINE / RECONNECTED (Run 6 comm-loss policy).
   offline('OFFLINE'),
 
+  /// Contactor anti-chatter (fw 1.7.0): no coil ON within the minimum OFF time
+  /// (30 s) after the last OFF or a reboot. Try again shortly.
+  minSwitchInterval('MIN_SWITCH_INTERVAL'),
+
   /// The physical command path refused a command whose origin is SIM.
   simOriginRejected('SIM_ORIGIN_REJECTED'),
   timeout('TIMEOUT'),

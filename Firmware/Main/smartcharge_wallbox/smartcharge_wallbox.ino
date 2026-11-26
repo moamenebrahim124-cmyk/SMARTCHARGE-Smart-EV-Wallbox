@@ -3,10 +3,12 @@
 // Proves App ↔ local Wi-Fi ↔ real ESP32 ↔ protocol v1 before the physical
 // sensors/actuators are connected.
 //
-// SAFETY: measurement is real (METER_ADC) or simulated (METER_SIMULATED);
-// contactor feedback and power path are simulated. With RELAY_HW_DISABLED=1
-// (default) GPIO12 is held LOW at all times: no RFID/app/cloud START can
-// switch the relay or the mains contactor.
+// SAFETY: measurement is real (METER_ADC) or simulated (METER_SIMULATED).
+// GPIO12 drives the relay that switches ONLY the contactor COIL (never the EV
+// current). With RELAY_HW_DISABLED=1 (default) GPIO12 is held LOW at all times:
+// no RFID/app/cloud START can switch the relay or the mains contactor. Relay-live
+// builds (DEMO_MODE / MAINS_COMMISSIONED, see src/config.h) energize the coil only
+// through RelayLogic + CoilInterlock, and contain no simulation hooks.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -65,7 +67,8 @@ static SimulatedCurrentSensor currentSensor(plant);
 static SimulatedVoltageSensor* const simVoltage = &voltageSensor;
 static SimulatedCurrentSensor* const simCurrent = &currentSensor;
 #endif
-static SimulatedContactor simContactor(plant);
+static SimulatedContactor simContactor(plant);  // default build only; relay-live builds infer feedback from the coil output
+static bool gMeterTestActive = false;            // `meter test` injection active (coil interlock input)
 static RelayController relay;                              // relay GPIO12 (hard-disabled when RELAY_HW_DISABLED)
 static RelayDrivenContactor contactor(simContactor, relay);  // contactor feedback stays simulated
 static SimulatedPowerSupply powerSupply(plant);
@@ -83,7 +86,7 @@ static MeasurementEngine metering(voltageSensor, currentSensor, houseSensorPtr);
 
 // Serial console `cal` / `meter` hooks (see SerialConsole).
 static AdcChannel* calChannel(const String& key) {
-  if (key == "v") return &voltageSensor.channel();
+  if (key == "v") return VOLTAGE_SENSOR_INSTALLED ? &voltageSensor.channel() : nullptr;  // no ZMPT fitted
   if (key == "i1") return &currentSensor.channel();
   if (key == "i2") return houseSensorPtr ? &houseSensorPtr->channel() : nullptr;
   return nullptr;
@@ -125,7 +128,8 @@ void meterReport() {
   for (int k = 0; k < 3; k++) {
     AdcChannel* c = calChannel(keys[k]);
     if (!c) {
-      Serial.printf("[meter] %s not installed (HOUSE_CT_INSTALLED=0)\n", names[k]);
+      Serial.printf("[meter] %s not installed (%s=0) - value UNAVAILABLE\n", names[k],
+                    k == 0 ? "VOLTAGE_SENSOR_INSTALLED" : "HOUSE_CT_INSTALLED");
       continue;
     }
     const auto& s = c->stats();
@@ -139,7 +143,7 @@ void meterReport() {
                 currentSensor.channel().calSource());
   Serial.printf("[meter] thresholds: no-AC below %.1f V, current noise cut-off %.2f A (persistence %d windows); grid present >= %.0f V\n",
                 metering.noAcBelowV(), metering.currentCutoffA(), cfg::kCtPersistWindows, cfg::kGridPresentVrms);
-  if (!voltageSensor.channel().verified())
+  if (VOLTAGE_SENSOR_INSTALLED && !voltageSensor.channel().verified())
     Serial.println("[meter] voltage calibration: PENDING PHYSICAL VERIFICATION (factor not set by the guarded `cal v` command)");
   if (!currentSensor.channel().calibrated())
     Serial.println("[meter] current calibration: NOMINAL (uncalibrated) - verify with a known load (`cal i1 ref <A>`)");
@@ -202,7 +206,8 @@ static void noisePump() {
 static void calGuarded(const String& key, bool fromRef, float x) {
   AdcChannel* c = calChannel(key);
   if (!c || key == "i2") {
-    Serial.println("ERR cal: channel must be v or i1");
+    Serial.println(key == "v" ? "ERR cal v: no voltage sensor installed (VOLTAGE_SENSOR_INSTALLED=0)"
+                              : "ERR cal: channel must be v or i1");
     return;
   }
   const bool isV = key == "v";
@@ -328,8 +333,13 @@ void sensorDetailTelemetry(JsonObject v, JsonObject i) {
     o["cal"] = c.calSource();  // REFERENCE | REFERENCE_UNVERIFIED | NOMINAL | NONE
     o["pin"] = c.pin();
   };
-  put(v, voltageSensor.channel());
-  v["sensor"] = "ZMPT101B";
+  if (VOLTAGE_SENSOR_INSTALLED) {
+    put(v, voltageSensor.channel());
+    v["sensor"] = "ZMPT101B";
+  } else {
+    v["sensor"] = "NOT_INSTALLED";  // no ZMPT fitted: no pin stats, no factor, no values
+    v["cal"] = "NONE";
+  }
   v["noAcBelowV"] = metering.noAcBelowV();
   put(i, currentSensor.channel());
   i["sensor"] = "SCT-013";
@@ -340,18 +350,20 @@ void sensorDetailTelemetry(JsonObject v, JsonObject i) {
 // Bench fault injection: `meter test vscale <x>` | `meter test force <v|i1> <mid|clip|flat>` |
 // `meter test off`. Only in RELAY_HW_DISABLED builds; not persisted.
 bool meterTest(const String& a, const String& b, const String& c) {
-#if RELAY_HW_DISABLED || DEMO_MODE
+#if !RELAY_LIVE  // never in a build that can energize the coil (a scaled voltage could fake "grid present")
   if (a == "off") {
     for (const char* k : {"v", "i1", "i2"}) {
       if (!calChannel(k)) continue;
       calChannel(k)->setTestScale(1.0f);
       calChannel(k)->setTestForce(AdcChannel::Status::Ok, false);
     }
+    gMeterTestActive = false;
     Serial.println("[meter] TEST injection cleared");
     return true;
   }
   if (a == "vscale") {
     voltageSensor.channel().setTestScale(b.toFloat());
+    gMeterTestActive = true;
     Serial.printf("[meter] TEST voltage scale x%.3f (not persisted)\n", b.toFloat());
     return true;
   }
@@ -364,9 +376,12 @@ bool meterTest(const String& a, const String& b, const String& c) {
     else return false;
     if (!ch) return false;
     ch->setTestForce(s, true);
+    gMeterTestActive = true;
     Serial.printf("[meter] TEST force %s status %s (not persisted)\n", b.c_str(), AdcChannel::wire(s));
     return true;
   }
+#else
+  (void)a; (void)b; (void)c;
 #endif
   return false;
 }
@@ -403,8 +418,12 @@ void requestRfidDiagnostics() { rfid.requestDiagnostics(); }
 
 static WallboxController wallbox(metering, contactor, rfid, powerSupply, currentSensor);
 static WifiManager wifi;
-// DEMO_MODE: no simulation hooks at all (REST /api/sim/* and serial sim commands answer UNSUPPORTED).
-static SimulationHooks* const hooks = DEMO_MODE ? nullptr : &simHooks;
+// Relay-live builds (DEMO_MODE / MAINS_COMMISSIONED): no simulation hooks at all
+// (REST /api/*/simulate and serial sim commands answer UNSUPPORTED), so no
+// simulated card, grid, fault or load can ever reach the coil driver.
+static SimulationHooks* const hooks = RELAY_LIVE ? nullptr : &simHooks;
+bool relayOutputHigh() { return relay.outputHigh(); }
+const char* relayBlockReason() { return relay.blockReason(); }
 static ApiServer api(wallbox, currentSensor, hooks);
 static SerialConsole console(wallbox, wifi, api, hooks);
 static DisplayUi display;  // read-only observer of the controller
@@ -502,13 +521,16 @@ void setup() {
   Serial.printf(" Chip %s rev %d, %d MHz, heap %u\n", ESP.getChipModel(), ESP.getChipRevision(), ESP.getCpuFreqMHz(),
                 ESP.getFreeHeap());
   Serial.printf(" MEASUREMENT: %s\n", METER_BACKEND == METER_ADC
-                    ? (HOUSE_CT_INSTALLED ? "REAL ADC1 (V=ZMPT101B GPIO35, I_ev=SCT-013-100 100A/1V GPIO34, I_house GPIO36)"
-                                         : "REAL ADC1 (V=ZMPT101B GPIO35, I_ev=SCT-013-100 100A/1V GPIO34; no house CT)")
+                    ? (VOLTAGE_SENSOR_INSTALLED
+                           ? (HOUSE_CT_INSTALLED ? "REAL ADC1 (V=ZMPT101B GPIO35, I_ev=SCT-013-100 100A/1V GPIO34, I_house GPIO36)"
+                                                 : "REAL ADC1 (V=ZMPT101B GPIO35, I_ev=SCT-013-100 100A/1V GPIO34; no house CT)")
+                           : "REAL ADC1 I_ev=SCT-013-100 100A/1V GPIO34 ONLY (no voltage sensor: V/grid/power/energy UNAVAILABLE; no house CT)")
                     : "SIMULATED");
-  Serial.printf(" RELAY: %s   CONTACTOR FEEDBACK: %s\n",
+  Serial.printf(" RELAY (contactor coil only): %s   CONTACTOR FEEDBACK: %s\n",
                 RELAY_HW_DISABLED ? "HW DISABLED (RELAY_HW_DISABLED=1, GPIO12 held LOW always)"
-                                  : "ENABLED GPIO12 (DEMO_MODE: 60 s auto-stop, 65 s hard limit)",
-                DEMO_MODE ? "INFERRED (no auxiliary contact)" : "SIMULATED");
+                : DEMO_MODE       ? "ENABLED GPIO12 (DEMO_MODE: 60 s auto-stop, 65 s hard limit)"
+                                  : "ENABLED GPIO12 (MAINS_COMMISSIONED, checklist signed, 24 h session limit)",
+                RELAY_LIVE ? "INFERRED from coil output (no auxiliary contact)" : "SIMULATED");
   if (DEMO_MODE) Serial.println(" *** DEMO MODE - NO LOAD CONNECTED - all values LIVE; current/energy UNCALIBRATED ***");
   Serial.printf(" RFID: %s\n", RFID_BACKEND == RFID_MFRC522 ? "REAL MFRC522 (SPI SS=5 SCK=18 MOSI=23 MISO=19 RST=22)"
                                                              : "SIMULATED");
@@ -579,12 +601,18 @@ void loop() {
     wallbox.updateLink(appUp, cloudUp, now);
     // Any blocking fault forces the relay OFF and refuses ON, independent of
     // connection state (the controller also opens the contactor on faults).
-    relay.setFault(wallbox.faults() & ~kNonBlockingFaults);
-#if DEMO_MODE
-    // Independent of the controller's 60 s auto-stop: the relay itself is never
-    // ON longer than kDemoRelayHardLimitMs.
-    if (relay.onForMs() > cfg::kDemoRelayHardLimitMs) relay.forceOff("DEMO hard limit 65 s");
-#endif
+    const bool blocking = wallbox.faults() & ~kNonBlockingFaults;
+    relay.setFault(blocking);
+    // Coil interlock + heartbeat (core/CoilInterlock.h): the coil stays energized
+    // only while the loop keeps calling this with fresh, valid, non-simulated data.
+    // The profile's max ON time (DEMO 65 s, commissioned 24 h + 2 min) is enforced there,
+    // independent of the controller's own auto-stop.
+    // Grid: measured when a voltage sensor is fitted. Without one it cannot be
+    // measured and is not a coil-interlock input (the coil is mains-fed and
+    // simply does not pull in without mains).
+    relay.service(blocking, wallbox.lastValidWindowMs() != 0, wallbox.lastValidWindowMs(),
+                  !VOLTAGE_MEASURED || wallbox.gridAvailable(),
+                  wallbox.simulationOverrideActive() || gMeterTestActive);
     // Edge-AI hooks: inputs for the REAL data source; optional auto-pause request
     // (ANOMALY_AUTO_PAUSE=1 and REAL source only) goes through the state machine's
     // own PAUSE validation — never to the relay directly.
@@ -659,9 +687,11 @@ void loop() {
     sampleStacks();
     StateLock lock;
     const auto& m = wallbox.measurement();
+    Serial.printf("[stat] coil out=%s block=%s guardTrips=%lu\n", relay.outputHigh() ? "ON" : "OFF", relay.blockReason(),
+                  (unsigned long)relay.guardTrips());
     Serial.printf("[stat] ip=%s state=%s grid=%d backup=%d contactor=%s relay=%s gpio12=%d V=%.1f I=%.2f P=%.0f E=%.1fWh f=%.2f pf=%.3f Ihouse=%.2f faults=0x%02x ws=%lu heap=%u win=%lu drop=%lu inv=%lu\n",
                   wifi.ip().c_str(), wire(wallbox.state()), wallbox.gridAvailable(), wallbox.backupActive(),
-                  wallbox.contactorClosed() ? "CLOSED(sim)" : "OPEN", relay.isOn() ? "logicON" : "OFF",
+                  wallbox.contactorClosed() ? (RELAY_LIVE ? "CLOSED(inferred)" : "CLOSED(sim)") : "OPEN", relay.isOn() ? "logicON" : "OFF",
                   digitalRead(cfg::kRelayPin), m.voltageV, m.currentA, m.powerW, wallbox.energyWh(), m.frequencyHz,
                   m.powerFactor, m.houseCurrentA, (unsigned)wallbox.faults(), (unsigned long)api.clients(),
                   ESP.getFreeHeap(), (unsigned long)metering.windows(), (unsigned long)metering.droppedWindows(),

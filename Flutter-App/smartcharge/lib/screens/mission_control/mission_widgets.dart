@@ -323,6 +323,23 @@ class ChatBubble extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('Answer may be incomplete (${entry.incomplete}).', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: p.warning)),
               ),
+            if (entry.evidence.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text('Data used:', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: p.textSecondary)),
+                for (final ev in entry.evidence)
+                  Container(
+                    key: ValueKey('evidence-${ev.source}-${ev.provenance}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: _provenanceColor(p, ev.provenance).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: _provenanceColor(p, ev.provenance).withValues(alpha: 0.5)),
+                    ),
+                    child: Text('${ev.label} · ${_provenanceLabel(ev.provenance)}', style: AppType.mono(p).copyWith(fontSize: 10)),
+                  ),
+              ]),
+            ],
             if (entry.toolCalls.isNotEmpty) ...[
               const SizedBox(height: Space.sm),
               Wrap(spacing: 4, runSpacing: 4, children: [
@@ -457,3 +474,22 @@ class AuditPanel extends StatelessWidget {
     );
   }
 }
+
+/// Colour of an evidence chip: measured (green) vs uncalibrated/estimate (amber)
+/// vs simulated (accent) vs user input (neutral) vs unknown (red).
+Color _provenanceColor(AppPalette p, String provenance) => switch (provenance) {
+      'REAL' => p.positive,
+      'UNVERIFIED' || 'ESTIMATE' => p.warning,
+      'SIMULATED' => p.accent,
+      'USER_ENTERED' => p.neutral,
+      _ => p.critical,
+    };
+
+String _provenanceLabel(String provenance) => switch (provenance) {
+      'REAL' => 'measured',
+      'UNVERIFIED' => 'measured, uncalibrated',
+      'SIMULATED' => 'SIMULATED',
+      'USER_ENTERED' => 'your input',
+      'ESTIMATE' => '≈ estimate',
+      _ => 'unavailable',
+    };

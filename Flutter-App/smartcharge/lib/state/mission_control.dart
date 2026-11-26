@@ -145,13 +145,30 @@ class McAuditEntry {
 
 enum ChatRole { user, assistant, error }
 
+/// Where the data behind an AI reply came from, derived by the BACKEND from the
+/// tools that actually ran (never parsed from the model's text):
+/// REAL | UNVERIFIED | SIMULATED | USER_ENTERED | ESTIMATE | UNKNOWN.
+@immutable
+class McEvidence {
+  const McEvidence({required this.source, required this.label, required this.provenance});
+  factory McEvidence.fromJson(Map<String, dynamic> j) => McEvidence(
+        source: j['source'] as String? ?? '—',
+        label: j['label'] as String? ?? '—',
+        provenance: j['provenance'] as String? ?? 'UNKNOWN',
+      );
+  final String source;
+  final String label;
+  final String provenance;
+}
+
 @immutable
 class ChatEntry {
-  const ChatEntry(this.role, this.text, {this.toolCalls = const [], this.incomplete});
+  const ChatEntry(this.role, this.text, {this.toolCalls = const [], this.incomplete, this.evidence = const []});
   final ChatRole role;
   final String text;
   final List<McToolCall> toolCalls;
   final String? incomplete;
+  final List<McEvidence> evidence;
 }
 
 /// Why a Mission Control call failed, in words.
@@ -349,7 +366,8 @@ class MissionControlState extends ChangeNotifier {
     final tools = _l(j?['toolCalls']).map(McToolCall.fromJson).toList();
     final ChatEntry entry;
     if (code == 200 && j?['ok'] == true) {
-      entry = ChatEntry(ChatRole.assistant, (j!['reply'] as String?) ?? '', toolCalls: tools, incomplete: j['incomplete'] as String?);
+      entry = ChatEntry(ChatRole.assistant, (j!['reply'] as String?) ?? '',
+          toolCalls: tools, incomplete: j['incomplete'] as String?, evidence: _l(j['evidence']).map(McEvidence.fromJson).toList());
     } else {
       entry = ChatEntry(ChatRole.error, describeMcError(code, j), toolCalls: tools);
     }

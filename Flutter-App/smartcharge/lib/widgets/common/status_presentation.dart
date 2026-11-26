@@ -126,6 +126,8 @@ String rejectionMessage(CommandRejection r) => switch (r) {
         'Supply voltage is too low (below 195 V). Charging waits until it is back at 200 V or more for 30 s.',
       CommandRejection.offline =>
         'The wallbox is OFFLINE or still syncing after reconnecting. Only STOP is accepted remotely — START and settings wait until it is back online.',
+      CommandRejection.minSwitchInterval =>
+        'The contactor was switched off less than 30 s ago. To protect it, charging can start again in a few seconds.',
       CommandRejection.simOriginRejected => 'Blocked: a simulator command can never reach the real wallbox.',
       CommandRejection.timeout => 'The wallbox didn’t respond. Check the Wi-Fi connection.',
       CommandRejection.notConnected => 'Not connected to the wallbox.',

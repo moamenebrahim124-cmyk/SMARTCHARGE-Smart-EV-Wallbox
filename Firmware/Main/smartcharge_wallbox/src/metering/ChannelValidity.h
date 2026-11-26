@@ -42,6 +42,7 @@ enum class State : uint8_t {
   Clipping,
   FreqOut,
   Error,
+  NotInstalled,  // no sensor fitted on this channel (build config): no value, no fault
 };
 
 inline bool valid(State s) { return s == State::Ok || s == State::NoAc || s == State::NoLoad; }
@@ -59,6 +60,7 @@ inline const char* wire(State s) {
     case State::Clipping: return "CLIPPING";
     case State::FreqOut: return "FREQ_OUT_OF_RANGE";
     case State::Error: return "SENSOR_ERROR";
+    case State::NotInstalled: return "NOT_INSTALLED";
   }
   return "UNKNOWN";
 }

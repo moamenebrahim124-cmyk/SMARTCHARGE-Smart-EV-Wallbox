@@ -119,7 +119,7 @@ export function buildTools() {
     },
     {
       name: 'request_contactor_state_change', kind: 'PHYSICAL_REQUEST',
-      description: 'Propose STOP, PAUSE or RESUME of charging. This NEVER executes: it creates a proposal the user must approve in the app; the backend and the ESP32 then validate it again. START is impossible (requires an RFID tap at the wallbox).',
+      description: 'Propose STOP or PAUSE of charging (de-energizing only). This NEVER executes: it creates a proposal the user must approve in the app; the backend and the ESP32 then validate it again. START is impossible (requires an RFID tap at the wallbox) and RESUME is impossible for the assistant (the user resumes in the app).',
       input_schema: {
         type: 'object', additionalProperties: false, required: ['action', 'reason'],
         properties: {

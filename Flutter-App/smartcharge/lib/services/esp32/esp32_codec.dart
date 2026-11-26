@@ -58,7 +58,8 @@ abstract final class Esp32Codec {
       deviceId: (device['id'] as String?) ?? '—',
       name: (device['name'] as String?) ?? 'Wallbox',
       online: true,
-      gridAvailable: (power['grid'] as bool?) ?? false,
+      // fw 1.7.0 without a voltage sensor: grid = null, gridMeasured = false.
+      gridAvailable: (power['grid'] as bool?) ?? (power['gridMeasured'] == false),
       charging: state == ChargingStatus.charging && contactor == ContactorState.closed,
       contactorState: contactor,
       rfidState: RfidState.fromWire(charging['rfid'] as String?),
@@ -90,6 +91,10 @@ abstract final class Esp32Codec {
       deviceLink: link?['state'] as String?,
       offlineBufferSamples: (_map(link?['buffer'])['samples'] as num?)?.toInt(),
       sensors: SensorReport.fromJson(j['sensors']),
+      relayMode: hw['relay'] as String?,
+      relayOutputOn: switch (hw['relayOutput']) { 'ON' => true, 'OFF' => false, _ => null },
+      relayBlock: hw['relayBlock'] as String?,
+      gridMeasured: power['gridMeasured'] != false,
     );
 
     final faults = <FaultCode>{
@@ -150,6 +155,7 @@ abstract final class Esp32Codec {
       averagePowerFactor: _d(s['avgPf']),
       averageFrequency: _d(s['avgHz']),
       powerProfile: profile,
+      energyMeasured: s['energyWh'] != null || !s.containsKey('energyWh'),
     );
   }
 

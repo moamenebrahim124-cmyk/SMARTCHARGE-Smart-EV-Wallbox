@@ -51,9 +51,15 @@ class ChargingSession {
     this.averagePowerFactor,
     this.averageFrequency,
     this.powerProfile = const [],
+    this.energyMeasured = true,
   });
 
   final String sessionId;
+
+  /// False when the wallbox could not measure energy (no voltage sensor fitted:
+  /// it reports energyWh = null). [energyWh] is then 0 as a placeholder and must
+  /// be shown as "not measured" and never counted in cost / totals.
+  final bool energyMeasured;
   final DateTime startTime;
   final DateTime? endTime;
   final double energyWh;
@@ -101,6 +107,7 @@ class ChargingSession {
       averagePowerFactor: averagePowerFactor ?? this.averagePowerFactor,
       averageFrequency: averageFrequency ?? this.averageFrequency,
       powerProfile: powerProfile ?? this.powerProfile,
+      energyMeasured: energyMeasured,
     );
   }
 }

@@ -1,14 +1,15 @@
 #pragma once
 // SmartCharge wallbox firmware — build configuration.
 //
-// SAFETY: contactor feedback and power path are SIMULATED (HW_SIMULATED=1).
-// Measurement is real (METER_BACKEND=METER_ADC) unless built with the
-// simulated meter. The relay is hard-disabled (RELAY_HW_DISABLED=1, GPIO12
-// always LOW). See docs/HARDWARE_INTEGRATION.md.
+// SAFETY: no contactor auxiliary contact is fitted, so contactor feedback is
+// SIMULATED (default build) or INFERRED from the relay output (relay-live
+// builds). Measurement is real (METER_BACKEND=METER_ADC) unless built with the
+// simulated meter. The relay is hard-disabled by default (RELAY_HW_DISABLED=1,
+// GPIO12 always LOW). See docs/RELAY_CONTACTOR_COMMISSIONING.md.
 
 #include <stdint.h>
 
-#define FW_VERSION        "1.6.1"  // 2026-11-17 compliance pass: welded-contactor detection (1.6.0: per-channel sensor validity)
+#define FW_VERSION        "1.7.0"  // 2026-11-26: contactor-coil interlock + commissioned profile + AI-origin gate (1.6.1: welded-contactor detection)
 #define FW_BUILD          __DATE__ " " __TIME__
 #define PROTOCOL_VERSION  1
 
@@ -43,34 +44,66 @@
 #define METER_BACKEND METER_ADC
 #endif
 
-// SAFETY INTERLOCK: 1 = GPIO12 is held LOW at all times, whatever RFID, app or
-// cloud request. The relay logic and state machine still run (logic state is
-// shown as "logic ON"), but the relay — and with it the mains contactor — never
-// switches. Building with 0 needs the user's explicit approval (contactor is wired to mains).
+// Voltage sensor (ZMPT101B on GPIO35). Owner-confirmed 2026-11-26: the ZMPT101B
+// IS installed and calibrated (reference factor 840.2, Delivery/21_Calibration_Report.md).
+//   1 (default) — ZMPT101B fitted: voltage, grid presence (>= 150 V), power,
+//                 energy, over/under-voltage policies and grid-loss detection active.
+//   0           — no voltage sensor (bench boards): GPIO35 is not used: voltage, grid presence, power, PF,
+//                 frequency, energy and the over/under-voltage policies are
+//                 UNAVAILABLE (reported null, never fabricated from 230 V).
+//                 Grid loss cannot be detected by the ESP32 (the contactor coil
+//                 is mains-fed and drops out by itself; the VA-Protector trips).
+//                 Supervision runs on the current channel only.
+// Simulated-meter builds always simulate the voltage channel.
+#ifndef VOLTAGE_SENSOR_INSTALLED
+#define VOLTAGE_SENSOR_INSTALLED 1
+#endif
+#define VOLTAGE_MEASURED (METER_BACKEND == METER_SIMULATED || VOLTAGE_SENSOR_INSTALLED)
+
+// ── Relay / contactor-coil build profiles ──────────────────────────────────
+// GPIO12 drives (via BC547 + relay module) ONLY the coil of the AC contactor.
+// Charging current flows through the contactor's main poles, NEVER through the
+// relay. Three profiles; the DEFAULT is the safe one:
+//
+//   default               RELAY_HW_DISABLED=1  GPIO12 held LOW at all times. State machine
+//                                              and relay logic run ("logic ON"); the coil is
+//                                              never energized.
+//   DEMO_MODE=1           RELAY_HW_DISABLED=0  (user-approved 2026-10-20, supervisor demo ONLY,
+//                                              no load connected): 60 s auto-stop, 65 s hard limit.
+//   MAINS_COMMISSIONED=1  RELAY_HW_DISABLED=0  normal charging. Requires HW_CHECKLIST_SIGNED=1:
+//                                              every item of firmware/docs/RELAY_CONTACTOR_COMMISSIONING.md
+//                                              measured and signed off. 24 h session limit (clean stop),
+//                                              24 h + 2 min hard coil ON-time backstop.
+//
+// Every relay-live profile (RELAY_LIVE) also enforces, at compile time: real
+// sensors (METER_ADC), the real MFRC522 reader, no simulation hooks (REST
+// /api/*/simulate, serial sim commands, meter test injection, house sim); and at
+// run time the coil interlock (core/CoilInterlock.h): blocking faults, loop
+// heartbeat (independent esp_timer guard), fresh measurement, grid at turn-on,
+// no simulation active, max ON time. Any of them drops the coil (latched).
 #ifndef RELAY_HW_DISABLED
 #define RELAY_HW_DISABLED 1
 #endif
-
-// DEMO build (user-approved 2026-10-20 for the supervisor demo ONLY):
-//   build with -DDEMO_MODE=1 -DRELAY_HW_DISABLED=0
-//   - contactor outputs are NOT connected (no socket, no load), lid closed
-//   - GPIO12 may go HIGH on a valid START; hard auto-stop after 60 s CHARGING,
-//     independent relay hard limit 65 s; immediate OFF on any fault, invalid
-//     window, voltage above 253 V, undervoltage pause (195 V / 10 s, Run 6),
-//     card or app STOP
-//   - all values are LIVE (no simulation hooks); house CT not installed:
-//     load management shows UNAVAILABLE but does not block START
-//   Re-flash the main build (RELAY_HW_DISABLED=1) after the demo.
 #ifndef DEMO_MODE
 #define DEMO_MODE 0
 #endif
-// The relay may only be enabled in the DEMO build.
-static_assert(RELAY_HW_DISABLED || DEMO_MODE, "RELAY_HW_DISABLED=0 is only allowed with DEMO_MODE=1 (user approval)");
-static_assert(!DEMO_MODE || METER_BACKEND == METER_ADC, "DEMO_MODE must use the real sensors (no simulation)");
-#if DEMO_MODE
-#if RFID_BACKEND != RFID_MFRC522
-#error "DEMO_MODE requires the real MFRC522 reader (no simulated cards)"
+#ifndef MAINS_COMMISSIONED
+#define MAINS_COMMISSIONED 0
 #endif
+#define RELAY_LIVE (!RELAY_HW_DISABLED)
+
+static_assert(!(DEMO_MODE && MAINS_COMMISSIONED), "DEMO_MODE and MAINS_COMMISSIONED are exclusive build profiles");
+// The relay may only be enabled in the DEMO or the commissioned build.
+static_assert(RELAY_HW_DISABLED || DEMO_MODE || MAINS_COMMISSIONED,
+              "RELAY_HW_DISABLED=0 needs DEMO_MODE=1 (approved demo) or MAINS_COMMISSIONED=1 (signed hardware checklist)");
+static_assert(!MAINS_COMMISSIONED || RELAY_LIVE, "MAINS_COMMISSIONED=1 requires RELAY_HW_DISABLED=0");
+static_assert(!DEMO_MODE || METER_BACKEND == METER_ADC, "DEMO_MODE must use the real sensors (no simulation)");
+static_assert(!RELAY_LIVE || METER_BACKEND == METER_ADC, "a relay-live build must use the real sensors (no simulated meter)");
+#if RELAY_LIVE && RFID_BACKEND != RFID_MFRC522
+#error "a relay-live build (DEMO_MODE / MAINS_COMMISSIONED) requires the real MFRC522 reader (no simulated cards)"
+#endif
+#if MAINS_COMMISSIONED && !(defined(HW_CHECKLIST_SIGNED) && HW_CHECKLIST_SIGNED == 1)
+#error "MAINS_COMMISSIONED=1: complete and sign firmware/docs/RELAY_CONTACTOR_COMMISSIONING.md, then build with -DHW_CHECKLIST_SIGNED=1"
 #endif
 
 // House-main current sensor. User-confirmed 2026-10-27: the box has ONLY ONE
@@ -252,10 +285,34 @@ constexpr uint32_t kRfidHealthCheckMs = 2000; // VersionReg read-back period
 constexpr uint32_t kRfidReinitMs = 3000;      // re-init attempt period while unhealthy
 constexpr int kMaxCards = 10;                 // authorized card directory (NVS)
 
-// Relay (low-voltage stage; contacts unconnected in Phase 3). See hal/RelayController.h.
+// Relay = contactor-coil driver. See hal/RelayController.h, core/CoilInterlock.h.
 // GPIO12 is a strapping pin: LOW at reset is guaranteed by the external 10k pull-down.
-constexpr int kRelayPin = 12;                 // HIGH = relay ON (via BC547)
-constexpr uint32_t kRelayMinOffMs = 2000;     // anti-chatter: minimum OFF time before ON
+constexpr int kRelayPin = 12;                 // HIGH = relay ON (via BC547) = coil energized
+// Contactor anti-chatter (core/SwitchTiming.h, user requirement 30-60 s):
+//   min OFF: no coil ON within this time after an OFF or a reset (START/RESUME
+//            rejected MIN_SWITCH_INTERVAL; automatic resume waits);
+//   min ON:  a load-management pause waits until the coil has been ON this long.
+//   Protective / user OFFs (STOP, faults, grid loss, undervoltage, interlock) are NEVER delayed.
+constexpr uint32_t kContactorMinOnMs = 30000;
+constexpr uint32_t kContactorMinOffMs = 30000;
+static_assert(kContactorMinOnMs >= 30000 && kContactorMinOnMs <= 60000, "min ON time must be 30-60 s");
+static_assert(kContactorMinOffMs >= 30000 && kContactorMinOffMs <= 60000, "min OFF time must be 30-60 s");
+// RelayLogic's own min OFF (independent second layer at the relay driver) = the same value.
+constexpr uint32_t kRelayMinOffMs = kContactorMinOffMs;
+// Coil interlock (core/CoilInterlock.h).
+constexpr uint32_t kCoilHeartbeatMs = 2000;   // loop() must refresh the relay within this (loop WDT is 5 s)
+constexpr uint32_t kCoilGuardPeriodMs = 100;  // independent esp_timer guard period
+// MAINS_COMMISSIONED session length limits. Sized so a normal full charge is not
+// cut: at 16 A x 230 V = 3.68 kW, 24 h = 88 kWh at the wall (a 0-100 % charge of
+// an ~80 kWh battery incl. ~10 % losses). Slower settings take longer: at 10 A
+// (2.3 kW) 24 h = 55 kWh; at the 6 A minimum 33 kWh.
+//   kCommissionedMaxSessionMs — controller ends the session CLEANLY (AUTO_STOPPED).
+//   kCommissionedMaxOnMs      — independent coil-interlock backstop, 2 min later
+//                               (only reached if the controller failed to stop).
+// Both restart after every OFF (pause / stop), like the coil ON time itself.
+constexpr uint32_t kCommissionedMaxSessionMs = 24UL * 3600UL * 1000UL;
+constexpr uint32_t kCommissionedMaxOnMs = kCommissionedMaxSessionMs + 120000UL;
+static_assert(kCommissionedMaxOnMs > kCommissionedMaxSessionMs, "hard backstop must be after the clean stop");
 constexpr uint32_t kEnrollWindowMs = 30000;   // `card add` waits this long for a card
 
 // History.

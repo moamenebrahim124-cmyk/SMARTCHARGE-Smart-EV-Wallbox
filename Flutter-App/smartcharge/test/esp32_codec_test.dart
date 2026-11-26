@@ -38,6 +38,60 @@ void main() {
     expect(t.activeSession!.userLabel, 'Owner');
   });
 
+  test('firmware 1.7 coil relay fields decode; older frames give null', () {
+    Map<String, dynamic> f(Map<String, dynamic> hw) => {
+          'v': 1,
+          'type': 'telemetry',
+          'device': {'id': 'WB-001', 'hw': hw},
+          'charging': {'state': 'IDLE', 'contactor': 'OPEN'},
+        };
+    final off = Esp32Codec.telemetry(f({'relay': 'DISABLED', 'relayOutput': 'OFF', 'relayBlock': 'HW_DISABLED'}), receivedAt: now).status;
+    expect(off.relayMode, 'DISABLED');
+    expect(off.relayOutputOn, isFalse);
+    expect(off.relayBlock, 'HW_DISABLED');
+    expect(relayModeLabel(off.relayMode), contains('GPIO12 held LOW'));
+    final on = Esp32Codec.telemetry(f({'relay': 'GPIO12', 'relayOutput': 'ON', 'relayBlock': 'NONE'}), receivedAt: now).status;
+    expect(on.relayOutputOn, isTrue);
+    final old = Esp32Codec.telemetry(f({'measurement': 'REAL'}), receivedAt: now).status;
+    expect(old.relayMode, isNull);
+    expect(old.relayOutputOn, isNull);
+    expect(relayModeLabel(null), 'Not reported');
+  });
+
+  test('no voltage sensor (fw 1.7.0): grid not measured, voltage NOT_INSTALLED, energy unavailable — never fabricated', () {
+    final t = Esp32Codec.telemetry({
+      'v': 1,
+      'type': 'telemetry',
+      'device': {'id': 'WB-001', 'hw': {'measurement': 'REAL', 'voltageSensor': 'NOT_INSTALLED'}},
+      'power': {'grid': null, 'gridMeasured': false, 'backup': false},
+      'charging': {'state': 'CHARGING', 'contactor': 'CLOSED'},
+      'sensors': {'voltage': 'NOT_INSTALLED', 'current': 'OK'},
+      'measurements': {'voltageV': null, 'currentA': 9.8, 'powerW': null, 'energyWh': null},
+      'session': {'id': 'S1', 'start': 1727000000, 'energyWh': null, 'avgPowerW': null, 'peakPowerW': null, 'auth': 'RFID'},
+    }, receivedAt: now);
+    expect(t.status.gridMeasured, isFalse);
+    expect(t.status.gridLabel, contains('Not measured'));
+    expect(t.status.voltageSensorStatus, SensorStatus.notInstalled);
+    expect(t.measurements.voltage, isNull);
+    expect(t.measurements.power, isNull);
+    expect(t.measurements.current, 9.8);
+    expect(t.activeSession!.energyMeasured, isFalse);
+    expect(CommandRejection.fromWire('MIN_SWITCH_INTERVAL'), CommandRejection.minSwitchInterval);
+  });
+
+  test('older frames: grid measured, session energy measured', () {
+    final t = Esp32Codec.telemetry({
+      'v': 1,
+      'type': 'telemetry',
+      'power': {'grid': true},
+      'charging': {'state': 'CHARGING', 'contactor': 'CLOSED'},
+      'session': {'id': 'S1', 'start': 1727000000, 'energyWh': 1200, 'auth': 'RFID'},
+    }, receivedAt: now);
+    expect(t.status.gridMeasured, isTrue);
+    expect(t.status.gridAvailable, isTrue);
+    expect(t.activeSession!.energyMeasured, isTrue);
+  });
+
   test('missing measurements decode as null, never as zero', () {
     final t = Esp32Codec.telemetry({
       'v': 1,

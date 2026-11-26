@@ -92,7 +92,7 @@ class SessionTile extends StatelessWidget {
     final p = context.palette;
     final s = session;
     final tone = sessionStatusTone(s.finalStatus);
-    final e = Fmt.energy(s.energyWh);
+    final e = Fmt.energy(s.energyMeasured ? s.energyWh : null);
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(Space.lg, Space.md + 2, Space.md, Space.md + 2),
