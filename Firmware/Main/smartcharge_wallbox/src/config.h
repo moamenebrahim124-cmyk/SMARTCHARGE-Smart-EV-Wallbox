@@ -1,0 +1,267 @@
+#pragma once
+// SmartCharge wallbox firmware — build configuration.
+//
+// SAFETY: contactor feedback and power path are SIMULATED (HW_SIMULATED=1).
+// Measurement is real (METER_BACKEND=METER_ADC) unless built with the
+// simulated meter. The relay is hard-disabled (RELAY_HW_DISABLED=1, GPIO12
+// always LOW). See docs/HARDWARE_INTEGRATION.md.
+
+#include <stdint.h>
+
+#define FW_VERSION        "1.6.1"  // 2026-11-17 compliance pass: welded-contactor detection (1.6.0: per-channel sensor validity)
+#define FW_BUILD          __DATE__ " " __TIME__
+#define PROTOCOL_VERSION  1
+
+// Measurement + contactor source ("SIMULATED" | "REAL").
+// Real sensors are selected with METER_BACKEND=METER_ADC (hal/AdcSensors.h); the relay with
+// RELAY_HW_DISABLED=0 (hal/RelayController.h). Contactor feedback / power path stay simulated (no aux contact).
+#define HW_SIMULATED 1
+
+// RFID backend, selectable independently of HW_SIMULATED:
+//   RFID_MFRC522   — real MFRC522 reader on SPI (default for hardware builds)
+//   RFID_SIMULATED — software cards via /api/rfid/simulate and serial `rfid ok|deny`
+//                    (used by CI / tools/e2e_test.py; no reader needed)
+// Override at build time, e.g. for the regression suite:
+//   arduino-cli compile ... --build-property "compiler.cpp.extra_flags=-DRFID_BACKEND=0"
+#define RFID_SIMULATED 0
+#define RFID_MFRC522 1
+#ifndef RFID_BACKEND
+#define RFID_BACKEND RFID_MFRC522
+#endif
+
+// Measurement source, selectable independently of HW_SIMULATED (contactor,
+// power path):
+//   METER_SIMULATED — physical model (CI / e2e tests, no sensors needed)
+//   METER_ADC       — real sensors on ADC1: SCT-013-100 100A/1V EV line (GPIO34),
+//                     ZMPT101B voltage (GPIO35). There is NO house-main CT (see
+//                     HOUSE_CT_INSTALLED below).
+//                     Calibration from NVS "sensorcal" (sensor_test / `cal` console command).
+//   e.g. --build-property "compiler.cpp.extra_flags=-DMETER_BACKEND=0"
+#define METER_SIMULATED 0
+#define METER_ADC 1
+#ifndef METER_BACKEND
+#define METER_BACKEND METER_ADC
+#endif
+
+// SAFETY INTERLOCK: 1 = GPIO12 is held LOW at all times, whatever RFID, app or
+// cloud request. The relay logic and state machine still run (logic state is
+// shown as "logic ON"), but the relay — and with it the mains contactor — never
+// switches. Building with 0 needs the user's explicit approval (contactor is wired to mains).
+#ifndef RELAY_HW_DISABLED
+#define RELAY_HW_DISABLED 1
+#endif
+
+// DEMO build (user-approved 2026-10-20 for the supervisor demo ONLY):
+//   build with -DDEMO_MODE=1 -DRELAY_HW_DISABLED=0
+//   - contactor outputs are NOT connected (no socket, no load), lid closed
+//   - GPIO12 may go HIGH on a valid START; hard auto-stop after 60 s CHARGING,
+//     independent relay hard limit 65 s; immediate OFF on any fault, invalid
+//     window, voltage above 253 V, undervoltage pause (195 V / 10 s, Run 6),
+//     card or app STOP
+//   - all values are LIVE (no simulation hooks); house CT not installed:
+//     load management shows UNAVAILABLE but does not block START
+//   Re-flash the main build (RELAY_HW_DISABLED=1) after the demo.
+#ifndef DEMO_MODE
+#define DEMO_MODE 0
+#endif
+// The relay may only be enabled in the DEMO build.
+static_assert(RELAY_HW_DISABLED || DEMO_MODE, "RELAY_HW_DISABLED=0 is only allowed with DEMO_MODE=1 (user approval)");
+static_assert(!DEMO_MODE || METER_BACKEND == METER_ADC, "DEMO_MODE must use the real sensors (no simulation)");
+#if DEMO_MODE
+#if RFID_BACKEND != RFID_MFRC522
+#error "DEMO_MODE requires the real MFRC522 reader (no simulated cards)"
+#endif
+#endif
+
+// House-main current sensor. User-confirmed 2026-10-27: the box has ONLY ONE
+// current sensor (SCT-013-100 on the EV line, GPIO34); GPIO36 is unused.
+//   0 (default) — GPIO36 is never read; house current/power are absent (never
+//                 fabricated); load management cannot measure the house and is
+//                 DISABLED: it neither blocks START nor pauses. The serial
+//                 `house sim <A>` test override (simulation) still drives it.
+//   1           — optional future second CT on GPIO36 (not installed).
+#ifndef HOUSE_CT_INSTALLED
+#define HOUSE_CT_INSTALLED 0
+#endif
+
+// Local TFT display (2.8" ILI9341 8-bit parallel shield, see hal/TftDisplayConfig.h).
+//   1 = enabled (default), 0 = no display (e.g. bare-board CI)
+#ifndef DISPLAY_TFT
+#define DISPLAY_TFT 1
+#endif
+
+namespace cfg {
+
+constexpr const char* kDefaultDeviceId   = "WB-001";
+constexpr const char* kDefaultName       = "Garage Wallbox";
+constexpr const char* kHostname          = "smartcharge-wb001";
+
+// Fallback access point when no Wi-Fi credentials are stored / reachable.
+constexpr const char* kApSsid            = "SmartCharge-WB001";
+constexpr const char* kApPassword        = "<REDACTED>";   // dev only, WPA2 min 8 chars
+
+// Electrical characteristics of the installation (must match app HardwareSpec).
+constexpr float kNominalVoltage          = 230.0f;
+constexpr float kNominalFrequency        = 50.0f;
+constexpr float kProtectiveRatingA       = 25.0f;   // Schneider MCB + contactor
+constexpr float kMinCurrentLimitA        = 6.0f;
+constexpr float kMaxCurrentLimitA        = 25.0f;
+constexpr float kDefaultCurrentLimitA    = 20.0f;
+
+// Grid presence threshold on measured Vrms (ZMPT101B channel).
+constexpr float kGridPresentVrms         = 150.0f;
+
+// Sampling (identical for simulated and real sensors).
+constexpr uint32_t kSampleIntervalUs     = 250;    // 4 kHz
+constexpr uint32_t kWindowSamples        = 800;    // 200 ms = 10 mains cycles
+constexpr uint32_t kMaxSampleGapUs       = 10000;  // > half a mains cycle → window discarded
+constexpr uint32_t kMeasurementStaleMs   = 2000;   // no valid window this long while energized → trip
+
+// Real sensors (METER_ADC). ADC1 only (ADC2 is unusable with Wi-Fi). User-verified wiring.
+constexpr int kCarCtPin = 34;               // SCT-013-100 "100A/1V" (voltage output, INTERNAL burden, user-confirmed),
+                                            // on the EV charging line. The ONLY current sensor in the box.
+constexpr int kVoltagePin = 35;             // ZMPT101B via 10k / 20k divider
+constexpr int kHouseCtPin = 36;             // NOT INSTALLED (HOUSE_CT_INSTALLED=0): never read in the default build
+// EV current sensor model — the ONE configuration value for the CT (Run 5).
+// User-confirmed: SCT-013-100 labelled "100A/1V" = VOLTAGE-output variant with an
+// INTERNAL burden resistor: 1 V RMS at 100 A, nominal scale 100 A per V RMS
+// (before calibration). NO external burden resistor is assumed or required.
+// The model can be changed at run time (app Settings / SET_CONFIG ct) to another
+// voltage-output SCT-013 variant; the current-output SCT-013-000 (50 mA, needs an
+// external burden) is NOT supported and is rejected.
+constexpr const char* kEvCtDefaultModel = "SCT-013-100";
+struct CtModelSpec { const char* model; float aPerVrms; };
+constexpr CtModelSpec kCtModels[] = {
+    {"SCT-013-100", 100.0f}, {"SCT-013-050", 50.0f}, {"SCT-013-030", 30.0f},
+    {"SCT-013-020", 20.0f},  {"SCT-013-015", 15.0f}, {"SCT-013-010", 10.0f}, {"SCT-013-005", 5.0f},
+};
+// Nominal A per V RMS for a voltage-output model; 0 = unknown / unsupported (e.g. SCT-013-000).
+inline float ctNominalAPerV(const char* model) {
+  if (!model) return 0;
+  for (const auto& m : kCtModels) {
+    const char* a = m.model; const char* b = model;
+    while (*a && *a == *b) { a++; b++; }
+    if (!*a && !*b) return m.aPerVrms;
+  }
+  return 0;
+}
+constexpr float kCarCtNominalAPerV = 100.0f;   // = kCtModels[0] (default model)
+// ADC signal at the charger settings (documentation / plausibility): 16-20 A on a
+// 100 A/1 V CT = 0.16-0.20 V RMS = 0.45-0.57 V peak-to-peak around the ~1.65 V bias.
+// Estimated noise floor ~0.2-0.3 A RMS (ESP32 ADC noise, eFuse-calibrated
+// analogReadMilliVolts, 800 samples/window, per-window midpoint removal) - NOT
+// measured on this board; kCtPersistA (0.3 A) and the thresholds below sit above it.
+// Accuracy below ~1 A is limited.
+constexpr float kHouseCtNominalAPerV = 100.0f;
+constexpr float kAdcClipLowMv = 150, kAdcClipHighMv = 3100;  // 142 mV = ADC floor at 11 dB
+constexpr float kAdcMidLowMv = 1400, kAdcMidHighMv = 1950;   // bias midpoint plausibility
+constexpr float kAdcFlatP2pMv = 3;                            // stuck / no signal
+// Current noise cut-off (DEFAULT; configurable at run time: NVS "sensorcal"/"icutA",
+// serial `cal thr inoise <A>`). CT current counts only above this ...
+// Source (2026-11-17 review, finding F4): the old 0.3 A was tuned with the
+// SCT-013-050 at 50 A/V. At 100 A/V, 0.3 A = 3 mV RMS at the pin — no margin over
+// the measured idle noise. Measured idle I_car pin noise (acRMS):
+//   2.5-4.7 mV  firmware/test_results/sensor_vcal_noise_60s.log, sensor_after_gnd_fix.log (2026-10-19, good ground)
+//   44-47 mV    sensor_after_bias_rewire.log (2026-10-20)
+//   ~60-85 mV   fullcompletion_20261117/serial_readonly_baseline.log (mains off, ghost 7-8 A)
+// 0.4 A = 4 mV RMS = 1.6x the median quiet-ground floor; single noisy windows
+// are removed by the 3-window median + persistence. It stays below
+// kNoLoadCurrentA (0.5 A). It CANNOT hide the 44-85 mV floors above: those are a
+// grounding/wiring problem (finding F9) — measure with `cal noise`, fix the
+// wiring, then set the cut-off from the measured floor (`cal noise` suggests 3x).
+constexpr float kCtPersistA = 0.4f;
+constexpr int kCtPersistWindows = 3;        // ... for this many consecutive windows (EMI bursts)
+// No-AC voltage threshold (DEFAULT; NVS "sensorcal"/"noacV", serial `cal thr noac <V>`).
+// Below it the voltage channel reports NO_AC (a valid "no supply" reading, 0 V)
+// instead of pin noise × factor (finding F3: ~15 mV × 869 = ~13 V was shown).
+// Source: with mains OFF the device showed 41-53 V (61 mV pin RMS × 869.1,
+// fullcompletion_20261117/serial_passive_22s.log). 100 V is ~1.9x that, below
+// the 150 V grid-present threshold and far below the 190 V protector trip, so
+// it never changes a charging decision (grid presence still needs >= 150 V).
+constexpr float kNoAcDefaultV = 100.0f;
+constexpr float kNoAcMaxV = 149.0f;          // must stay below kGridPresentVrms
+constexpr float kCurrentCutoffMaxA = 3.0f;   // a larger cut-off would hide real low charging currents
+// Calibration guard: minimum AC RMS at the pin for a reference calibration.
+constexpr float kCalMinSignalVMv = 100.0f;   // mains on the ZMPT gives ~260 mV (2026-10-19 logs)
+constexpr float kCalMinSignalIMv = 20.0f;    // = 2 A at 100 A/V; use a known load (e.g. 2 kW heater ~ 9 A)
+// Window plausibility (real sensors). Invalid windows are skipped; this many
+// consecutive invalid windows raise SENSOR_FAULT (relay OFF), the same number of
+// consecutive valid windows clear it.
+constexpr float kFreqMinHz = 47.0f;
+constexpr float kFreqMaxHz = 53.0f;
+constexpr int kSensorFaultWindows = 8;      // ~2 s at ~4 windows/s
+
+// House load management (core/LoadManager.h; rules there). No house CT is
+// installed (HOUSE_CT_INSTALLED=0): load management only runs on the simulated
+// house reading (`house sim <A>`), otherwise it reports DISABLED.
+constexpr float kDefaultHouseLimitA = 40.0f;  // until the real main breaker rating is known
+constexpr float kMinHouseLimitA = 20.0f;      // must leave room for EV 16 A + 4 A margin
+constexpr float kMaxHouseLimitA = 100.0f;     // SCT-013-100 range
+
+// DEMO_MODE limits.
+constexpr uint32_t kDemoMaxChargingMs = 60000;   // controller auto-stop
+constexpr uint32_t kDemoRelayHardLimitMs = 65000;  // independent relay guard (loop)
+// Displayed cost: EgyptERA residential Aug 2026 tier-1 rate (same default as the
+// app's tariff). A session in the demo is far below the 50 kWh tier boundary.
+constexpr float kDemoTariffEgpPerKwh = 0.68f;
+
+// Supply voltage supervision.
+// Overvoltage (unchanged): above 253 V (EN 50160 +10 %), debounced over
+// kVoltageRangeWindows windows → blocking fault VOLTAGE_OUT_OF_RANGE.
+constexpr float kVoltageMaxV = 253.0f;
+constexpr int kVoltageRangeWindows = 5;     // consecutive windows (~1.2 s) to raise / clear
+// Undervoltage (Run 6, user-confirmed; replaces the former 207 V lower limit):
+// below 195 V RMS for 10 s CONTINUOUSLY → the session is PAUSED (relay OFF);
+// resumes after >= 200 V for 30 s, only through the controller's normal
+// automatic-resume path (core/AutoResume.h). Configurable (NVS "uvStopV",
+// "uvStopS", "uvResV", "uvResS"; SET_CONFIG; serial `uv`), always > 190 V
+// (VA-Protector UV trip). Rules: core/UndervoltagePolicy.h.
+constexpr float kUvStopBelowV = 195.0f;
+constexpr uint32_t kUvStopAfterMs = 10000;
+constexpr float kUvResumeAtV = 200.0f;
+constexpr uint32_t kUvResumeAfterMs = 30000;
+
+// Supervision (software, NOT a certified protective function).
+constexpr float    kOvercurrentMarginA   = 0.5f;
+constexpr uint32_t kOvercurrentTripMs    = 2000;
+constexpr float    kNoLoadCurrentA       = 0.5f;
+constexpr uint32_t kNoLoadCompleteMs     = 20000;
+constexpr uint32_t kAuthTimeoutMs        = 90000;
+constexpr uint32_t kContactorFeedbackMs  = 600;
+// Welded contactor (core/WeldedDetector.h): current above kWeldedCurrentA (and
+// >= 2x the current cut-off) for kWeldedRaiseMs while the contactor is
+// commanded OPEN, judged kWeldedSettleMs after opening. Above every idle
+// reading observed with the contactor open (max 3.68 A raw, 2026-11-17).
+constexpr float    kWeldedCurrentA       = 4.0f;
+constexpr uint32_t kWeldedRaiseMs        = 5000;
+constexpr uint32_t kWeldedSettleMs       = 3000;
+
+// Communication.
+constexpr uint32_t kTelemetryPeriodMs    = 500;    // 2 Hz push
+constexpr uint16_t kHttpPort             = 80;
+
+// MFRC522 wiring (3.3 V module; ESP32 VSPI). IRQ is not connected (polled).
+constexpr int kRfidSck = 18;
+constexpr int kRfidMiso = 19;
+constexpr int kRfidMosi = 23;
+constexpr int kRfidSs = 5;     // SDA/SS
+constexpr int kRfidRst = 22;
+constexpr uint32_t kRfidPollMs = 80;          // card scan period
+constexpr uint32_t kRfidCardGoneMs = 1000;    // absent this long = removed (re-arms same card)
+constexpr uint32_t kRfidHealthCheckMs = 2000; // VersionReg read-back period
+constexpr uint32_t kRfidReinitMs = 3000;      // re-init attempt period while unhealthy
+constexpr int kMaxCards = 10;                 // authorized card directory (NVS)
+
+// Relay (low-voltage stage; contacts unconnected in Phase 3). See hal/RelayController.h.
+// GPIO12 is a strapping pin: LOW at reset is guaranteed by the external 10k pull-down.
+constexpr int kRelayPin = 12;                 // HIGH = relay ON (via BC547)
+constexpr uint32_t kRelayMinOffMs = 2000;     // anti-chatter: minimum OFF time before ON
+constexpr uint32_t kEnrollWindowMs = 30000;   // `card add` waits this long for a card
+
+// History.
+constexpr int      kMaxSessions          = 12;
+constexpr int      kMaxProfilePoints     = 180;
+constexpr uint32_t kProfileStepS         = 10;
+constexpr int      kMaxEvents            = 40;
+
+}  // namespace cfg

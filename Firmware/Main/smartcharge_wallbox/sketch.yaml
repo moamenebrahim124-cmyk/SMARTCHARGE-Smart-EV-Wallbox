@@ -1,0 +1,6 @@
+# Arduino CLI sketch project file (Run 5): makes the build reproducible.
+# The firmware no longer fits the default partition table; it REQUIRES
+# PartitionScheme=min_spiffs (app slot 1.875 MB; NVS at 0x9000 / 20 KB is the
+# same as in the default table, so NVS data survives the change).
+#   arduino-cli compile --libraries ../libraries smartcharge_wallbox   (uses default_fqbn below)
+default_fqbn: esp32:esp32:esp32:PartitionScheme=min_spiffs
