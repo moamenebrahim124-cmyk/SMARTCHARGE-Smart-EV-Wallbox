@@ -1,0 +1,11 @@
+{
+  "uci": {
+    "status": "OK",
+    "sha256": "9f84b46ade8a2d8e1286ec4b2b6c2987a45a755c59f263be3b3b3d10dfbda3ff"
+  },
+  "acn": {
+    "status": "BLOCKED",
+    "reason": "BLOCKED: ACN-Data API requires a registered API token (HTTP 401 without one). Set ACN_API_TOKEN and rerun; the pipeline uses SYNTHETIC EV sessions meanwhile."
+  },
+  "at": "2026-10-26T23:27:33+00:00"
+}

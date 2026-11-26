@@ -1,0 +1,1625 @@
+{
+  "generator_version": "run4-egypt-dataset-1.0.0",
+  "seed": 20261031,
+  "scale": 1.0,
+  "created": "2026-10-27T01:27:19+00:00",
+  "classes": [
+    "normal",
+    "current_fluctuation",
+    "voltage_sag_under_load",
+    "overcurrent_creep",
+    "current_while_off",
+    "implausible_values",
+    "dropout_stale",
+    "over_limit"
+  ],
+  "provenance": {
+    "house_load": "MODELED:EGYPT-LOAD-MODEL(Open-Meteo Cairo + UCI shape) - MODELED, not measured",
+    "grid": "SIMULATED Egyptian LV feeder (egypt_source_voltage)",
+    "ev_session_shape": "SYNTHETIC (ACN-Data not available)",
+    "anomalies": "SYNTHETIC"
+  },
+  "splits": {
+    "train": {
+      "file": "egypt_train.csv.gz",
+      "sha256": "a5f4a99bd918b7fe1dec2ccf696bac829a62bd908f5abc402c677dba04e48f10",
+      "time_range": [
+        "2021-01-01",
+        "2022-12-31"
+      ],
+      "sessions": 105,
+      "clean_sessions": 70,
+      "anomalous_sessions": 35,
+      "frames": 654963,
+      "hours": 181.93,
+      "label_counts": {
+        "normal": 642096,
+        "overcurrent_creep": 6000,
+        "voltage_sag_under_load": 3468,
+        "current_fluctuation": 1825,
+        "over_limit": 573,
+        "current_while_off": 564,
+        "dropout_stale": 321,
+        "implausible_values": 116
+      },
+      "normal_under_load_v": {
+        "p01": 206.0312206239016,
+        "median": 216.127999560527
+      },
+      "sessions_summer_evening": 20,
+      "sessions_ramadan": 7,
+      "max_house_main_a": 68.33064628319002,
+      "episodes": [
+        {
+          "session": "eg-train-070",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 3745,
+          "end": 3908
+        },
+        {
+          "session": "eg-train-070",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 7768,
+          "end": 7783
+        },
+        {
+          "session": "eg-train-070",
+          "episode": 2,
+          "label": "overcurrent_creep",
+          "start": 5327,
+          "end": 5927
+        },
+        {
+          "session": "eg-train-071",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 926,
+          "end": 970
+        },
+        {
+          "session": "eg-train-071",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 618,
+          "end": 652
+        },
+        {
+          "session": "eg-train-071",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 163,
+          "end": 384
+        },
+        {
+          "session": "eg-train-072",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2990,
+          "end": 3165
+        },
+        {
+          "session": "eg-train-072",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 2424,
+          "end": 2433
+        },
+        {
+          "session": "eg-train-072",
+          "episode": 2,
+          "label": "overcurrent_creep",
+          "start": 920,
+          "end": 1520
+        },
+        {
+          "session": "eg-train-073",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 6103,
+          "end": 6154
+        },
+        {
+          "session": "eg-train-073",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 8932,
+          "end": 9028
+        },
+        {
+          "session": "eg-train-074",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 2261,
+          "end": 2277
+        },
+        {
+          "session": "eg-train-074",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 189,
+          "end": 376
+        },
+        {
+          "session": "eg-train-074",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 3659,
+          "end": 3690
+        },
+        {
+          "session": "eg-train-075",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 6352,
+          "end": 6692
+        },
+        {
+          "session": "eg-train-075",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 8074,
+          "end": 8095
+        },
+        {
+          "session": "eg-train-075",
+          "episode": 2,
+          "label": "current_fluctuation",
+          "start": 6823,
+          "end": 6936
+        },
+        {
+          "session": "eg-train-076",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 5014,
+          "end": 5030
+        },
+        {
+          "session": "eg-train-076",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 2146,
+          "end": 2170
+        },
+        {
+          "session": "eg-train-077",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 711,
+          "end": 906
+        },
+        {
+          "session": "eg-train-077",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 7362,
+          "end": 7441
+        },
+        {
+          "session": "eg-train-077",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 1391,
+          "end": 1956
+        },
+        {
+          "session": "eg-train-078",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 1566,
+          "end": 1590
+        },
+        {
+          "session": "eg-train-078",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 721,
+          "end": 1321
+        },
+        {
+          "session": "eg-train-078",
+          "episode": 2,
+          "label": "over_limit",
+          "start": 5778,
+          "end": 5791
+        },
+        {
+          "session": "eg-train-079",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 1825,
+          "end": 2425
+        },
+        {
+          "session": "eg-train-079",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 7919,
+          "end": 7961
+        },
+        {
+          "session": "eg-train-079",
+          "episode": 2,
+          "label": "current_fluctuation",
+          "start": 4635,
+          "end": 4793
+        },
+        {
+          "session": "eg-train-080",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2148,
+          "end": 2314
+        },
+        {
+          "session": "eg-train-080",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 250,
+          "end": 843
+        },
+        {
+          "session": "eg-train-081",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 7314,
+          "end": 7432
+        },
+        {
+          "session": "eg-train-081",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 3801,
+          "end": 4365
+        },
+        {
+          "session": "eg-train-082",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 5074,
+          "end": 5117
+        },
+        {
+          "session": "eg-train-082",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 4867,
+          "end": 4872
+        },
+        {
+          "session": "eg-train-083",
+          "episode": 0,
+          "label": "over_limit",
+          "start": 988,
+          "end": 1006
+        },
+        {
+          "session": "eg-train-083",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 3066,
+          "end": 3104
+        },
+        {
+          "session": "eg-train-084",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 1497,
+          "end": 2097
+        },
+        {
+          "session": "eg-train-084",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 1043,
+          "end": 1058
+        },
+        {
+          "session": "eg-train-084",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 809,
+          "end": 812
+        },
+        {
+          "session": "eg-train-085",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 9257,
+          "end": 9346
+        },
+        {
+          "session": "eg-train-085",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 7971,
+          "end": 8066
+        },
+        {
+          "session": "eg-train-086",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 3818,
+          "end": 3835
+        },
+        {
+          "session": "eg-train-086",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 2291,
+          "end": 2372
+        },
+        {
+          "session": "eg-train-087",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 4427,
+          "end": 4433
+        },
+        {
+          "session": "eg-train-087",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 4782,
+          "end": 5382
+        },
+        {
+          "session": "eg-train-088",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2900,
+          "end": 2977
+        },
+        {
+          "session": "eg-train-088",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 2485,
+          "end": 2503
+        },
+        {
+          "session": "eg-train-089",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2295,
+          "end": 2448
+        },
+        {
+          "session": "eg-train-089",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 8299,
+          "end": 8363
+        },
+        {
+          "session": "eg-train-090",
+          "episode": 0,
+          "label": "over_limit",
+          "start": 634,
+          "end": 644
+        },
+        {
+          "session": "eg-train-090",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 2565,
+          "end": 2573
+        },
+        {
+          "session": "eg-train-090",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 7336,
+          "end": 7343
+        },
+        {
+          "session": "eg-train-091",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 8992,
+          "end": 9105
+        },
+        {
+          "session": "eg-train-091",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 740,
+          "end": 770
+        },
+        {
+          "session": "eg-train-092",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 200,
+          "end": 374
+        },
+        {
+          "session": "eg-train-092",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 1316,
+          "end": 1435
+        },
+        {
+          "session": "eg-train-093",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 2547,
+          "end": 2560
+        },
+        {
+          "session": "eg-train-093",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 244,
+          "end": 797
+        },
+        {
+          "session": "eg-train-094",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 2825,
+          "end": 2858
+        },
+        {
+          "session": "eg-train-094",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 5978,
+          "end": 6025
+        },
+        {
+          "session": "eg-train-095",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 960,
+          "end": 976
+        },
+        {
+          "session": "eg-train-095",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 1767,
+          "end": 2367
+        },
+        {
+          "session": "eg-train-095",
+          "episode": 2,
+          "label": "over_limit",
+          "start": 1246,
+          "end": 1342
+        },
+        {
+          "session": "eg-train-096",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 3625,
+          "end": 3633
+        },
+        {
+          "session": "eg-train-096",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 2619,
+          "end": 2635
+        },
+        {
+          "session": "eg-train-097",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 7458,
+          "end": 7462
+        },
+        {
+          "session": "eg-train-097",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 2120,
+          "end": 2147
+        },
+        {
+          "session": "eg-train-097",
+          "episode": 2,
+          "label": "overcurrent_creep",
+          "start": 4334,
+          "end": 4934
+        },
+        {
+          "session": "eg-train-098",
+          "episode": 0,
+          "label": "over_limit",
+          "start": 967,
+          "end": 983
+        },
+        {
+          "session": "eg-train-098",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 6448,
+          "end": 6492
+        },
+        {
+          "session": "eg-train-099",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 252,
+          "end": 523
+        },
+        {
+          "session": "eg-train-099",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 4321,
+          "end": 4374
+        },
+        {
+          "session": "eg-train-099",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 7049,
+          "end": 7091
+        },
+        {
+          "session": "eg-train-100",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 1064,
+          "end": 1664
+        },
+        {
+          "session": "eg-train-100",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 1910,
+          "end": 1914
+        },
+        {
+          "session": "eg-train-101",
+          "episode": 0,
+          "label": "over_limit",
+          "start": 7437,
+          "end": 7511
+        },
+        {
+          "session": "eg-train-101",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 4589,
+          "end": 4592
+        },
+        {
+          "session": "eg-train-102",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 2230,
+          "end": 2246
+        },
+        {
+          "session": "eg-train-102",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 391,
+          "end": 401
+        },
+        {
+          "session": "eg-train-103",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 1793,
+          "end": 1841
+        },
+        {
+          "session": "eg-train-103",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 2029,
+          "end": 2043
+        },
+        {
+          "session": "eg-train-104",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 3325,
+          "end": 3925
+        },
+        {
+          "session": "eg-train-104",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 5644,
+          "end": 5847
+        }
+      ]
+    },
+    "val": {
+      "file": "egypt_val.csv.gz",
+      "sha256": "99ee4aaab5c7f72accc232ccb486046a2a3f36e4aa63f4053c3389c0fe3083ea",
+      "time_range": [
+        "2023-01-01",
+        "2023-12-31"
+      ],
+      "sessions": 45,
+      "clean_sessions": 25,
+      "anomalous_sessions": 20,
+      "frames": 270976,
+      "hours": 75.27,
+      "label_counts": {
+        "normal": 260728,
+        "overcurrent_creep": 5400,
+        "voltage_sag_under_load": 3073,
+        "current_while_off": 592,
+        "current_fluctuation": 554,
+        "over_limit": 348,
+        "dropout_stale": 201,
+        "implausible_values": 80
+      },
+      "normal_under_load_v": {
+        "p01": 202.3565362746481,
+        "median": 217.28842268564557
+      },
+      "sessions_summer_evening": 7,
+      "sessions_ramadan": 5,
+      "max_house_main_a": 54.13710182901669,
+      "episodes": [
+        {
+          "session": "eg-val-025",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 4401,
+          "end": 4458
+        },
+        {
+          "session": "eg-val-025",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 1364,
+          "end": 1964
+        },
+        {
+          "session": "eg-val-025",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 3853,
+          "end": 3860
+        },
+        {
+          "session": "eg-val-026",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 1145,
+          "end": 1745
+        },
+        {
+          "session": "eg-val-026",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 773,
+          "end": 794
+        },
+        {
+          "session": "eg-val-026",
+          "episode": 2,
+          "label": "over_limit",
+          "start": 424,
+          "end": 488
+        },
+        {
+          "session": "eg-val-027",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 2880,
+          "end": 3250
+        },
+        {
+          "session": "eg-val-027",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 1659,
+          "end": 2259
+        },
+        {
+          "session": "eg-val-027",
+          "episode": 2,
+          "label": "over_limit",
+          "start": 1311,
+          "end": 1379
+        },
+        {
+          "session": "eg-val-028",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2893,
+          "end": 2965
+        },
+        {
+          "session": "eg-val-028",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 6857,
+          "end": 6926
+        },
+        {
+          "session": "eg-val-028",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 7048,
+          "end": 7117
+        },
+        {
+          "session": "eg-val-029",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 702,
+          "end": 1185
+        },
+        {
+          "session": "eg-val-029",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 1946,
+          "end": 2546
+        },
+        {
+          "session": "eg-val-029",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 1437,
+          "end": 1452
+        },
+        {
+          "session": "eg-val-030",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 1020,
+          "end": 1620
+        },
+        {
+          "session": "eg-val-030",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 2372,
+          "end": 2386
+        },
+        {
+          "session": "eg-val-031",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 3917,
+          "end": 4061
+        },
+        {
+          "session": "eg-val-031",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 6199,
+          "end": 6211
+        },
+        {
+          "session": "eg-val-031",
+          "episode": 2,
+          "label": "dropout_stale",
+          "start": 2001,
+          "end": 2049
+        },
+        {
+          "session": "eg-val-032",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 3456,
+          "end": 3984
+        },
+        {
+          "session": "eg-val-032",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 6174,
+          "end": 6180
+        },
+        {
+          "session": "eg-val-032",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 6667,
+          "end": 6785
+        },
+        {
+          "session": "eg-val-033",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 2816,
+          "end": 2904
+        },
+        {
+          "session": "eg-val-033",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 258,
+          "end": 600
+        },
+        {
+          "session": "eg-val-034",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 3499,
+          "end": 3509
+        },
+        {
+          "session": "eg-val-034",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 189,
+          "end": 401
+        },
+        {
+          "session": "eg-val-034",
+          "episode": 2,
+          "label": "over_limit",
+          "start": 4651,
+          "end": 4683
+        },
+        {
+          "session": "eg-val-035",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 1864,
+          "end": 2301
+        },
+        {
+          "session": "eg-val-035",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 368,
+          "end": 371
+        },
+        {
+          "session": "eg-val-035",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 4097,
+          "end": 4173
+        },
+        {
+          "session": "eg-val-036",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 5005,
+          "end": 5605
+        },
+        {
+          "session": "eg-val-036",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 1860,
+          "end": 2079
+        },
+        {
+          "session": "eg-val-036",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 7278,
+          "end": 7288
+        },
+        {
+          "session": "eg-val-037",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 4798,
+          "end": 4808
+        },
+        {
+          "session": "eg-val-037",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 1443,
+          "end": 1493
+        },
+        {
+          "session": "eg-val-037",
+          "episode": 2,
+          "label": "overcurrent_creep",
+          "start": 617,
+          "end": 1217
+        },
+        {
+          "session": "eg-val-038",
+          "episode": 0,
+          "label": "over_limit",
+          "start": 2493,
+          "end": 2574
+        },
+        {
+          "session": "eg-val-038",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 2250,
+          "end": 2256
+        },
+        {
+          "session": "eg-val-038",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 3289,
+          "end": 3314
+        },
+        {
+          "session": "eg-val-039",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 241,
+          "end": 495
+        },
+        {
+          "session": "eg-val-039",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 2025,
+          "end": 2089
+        },
+        {
+          "session": "eg-val-040",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 4197,
+          "end": 4214
+        },
+        {
+          "session": "eg-val-040",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 6296,
+          "end": 6896
+        },
+        {
+          "session": "eg-val-041",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 6960,
+          "end": 7560
+        },
+        {
+          "session": "eg-val-041",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 941,
+          "end": 961
+        },
+        {
+          "session": "eg-val-041",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 9170,
+          "end": 9284
+        },
+        {
+          "session": "eg-val-042",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 2402,
+          "end": 2433
+        },
+        {
+          "session": "eg-val-042",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 168,
+          "end": 615
+        },
+        {
+          "session": "eg-val-042",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 4728,
+          "end": 4742
+        },
+        {
+          "session": "eg-val-043",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 4104,
+          "end": 4159
+        },
+        {
+          "session": "eg-val-043",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 8631,
+          "end": 8644
+        },
+        {
+          "session": "eg-val-043",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 2017,
+          "end": 2020
+        },
+        {
+          "session": "eg-val-044",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 920,
+          "end": 928
+        },
+        {
+          "session": "eg-val-044",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 726,
+          "end": 768
+        }
+      ]
+    },
+    "test": {
+      "file": "egypt_test.csv.gz",
+      "sha256": "c5a66a84eb9c42fb8a23774ead574ea9b9bbf5e5333259f0e975941cf0ca1c4a",
+      "time_range": [
+        "2024-01-01",
+        "2024-12-31"
+      ],
+      "sessions": 70,
+      "clean_sessions": 40,
+      "anomalous_sessions": 30,
+      "frames": 446902,
+      "hours": 124.14,
+      "label_counts": {
+        "normal": 435106,
+        "overcurrent_creep": 4800,
+        "voltage_sag_under_load": 3989,
+        "current_fluctuation": 1222,
+        "current_while_off": 631,
+        "over_limit": 628,
+        "dropout_stale": 382,
+        "implausible_values": 144
+      },
+      "normal_under_load_v": {
+        "p01": 204.2489005121145,
+        "median": 216.28190460069754
+      },
+      "sessions_summer_evening": 15,
+      "sessions_ramadan": 6,
+      "max_house_main_a": 60.96718109654921,
+      "episodes": [
+        {
+          "session": "eg-test-040",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 456,
+          "end": 653
+        },
+        {
+          "session": "eg-test-040",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 1914,
+          "end": 2514
+        },
+        {
+          "session": "eg-test-040",
+          "episode": 2,
+          "label": "over_limit",
+          "start": 4565,
+          "end": 4677
+        },
+        {
+          "session": "eg-test-041",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 5241,
+          "end": 5358
+        },
+        {
+          "session": "eg-test-041",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 596,
+          "end": 611
+        },
+        {
+          "session": "eg-test-042",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 565,
+          "end": 575
+        },
+        {
+          "session": "eg-test-042",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 2147,
+          "end": 2270
+        },
+        {
+          "session": "eg-test-042",
+          "episode": 2,
+          "label": "overcurrent_creep",
+          "start": 1320,
+          "end": 1920
+        },
+        {
+          "session": "eg-test-043",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 3900,
+          "end": 3946
+        },
+        {
+          "session": "eg-test-043",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 1441,
+          "end": 1540
+        },
+        {
+          "session": "eg-test-043",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 221,
+          "end": 432
+        },
+        {
+          "session": "eg-test-044",
+          "episode": 0,
+          "label": "over_limit",
+          "start": 324,
+          "end": 394
+        },
+        {
+          "session": "eg-test-044",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 1355,
+          "end": 1955
+        },
+        {
+          "session": "eg-test-044",
+          "episode": 2,
+          "label": "dropout_stale",
+          "start": 923,
+          "end": 972
+        },
+        {
+          "session": "eg-test-045",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 3122,
+          "end": 3160
+        },
+        {
+          "session": "eg-test-045",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 1436,
+          "end": 1480
+        },
+        {
+          "session": "eg-test-045",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 3431,
+          "end": 3513
+        },
+        {
+          "session": "eg-test-046",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2648,
+          "end": 2816
+        },
+        {
+          "session": "eg-test-046",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 1637,
+          "end": 2162
+        },
+        {
+          "session": "eg-test-047",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 6375,
+          "end": 6682
+        },
+        {
+          "session": "eg-test-047",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 7067,
+          "end": 7080
+        },
+        {
+          "session": "eg-test-048",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 1754,
+          "end": 1768
+        },
+        {
+          "session": "eg-test-048",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 245,
+          "end": 596
+        },
+        {
+          "session": "eg-test-048",
+          "episode": 2,
+          "label": "dropout_stale",
+          "start": 3489,
+          "end": 3496
+        },
+        {
+          "session": "eg-test-049",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 4086,
+          "end": 4090
+        },
+        {
+          "session": "eg-test-049",
+          "episode": 1,
+          "label": "current_fluctuation",
+          "start": 2841,
+          "end": 2920
+        },
+        {
+          "session": "eg-test-050",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 2069,
+          "end": 2109
+        },
+        {
+          "session": "eg-test-050",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 1490,
+          "end": 1506
+        },
+        {
+          "session": "eg-test-050",
+          "episode": 2,
+          "label": "overcurrent_creep",
+          "start": 8246,
+          "end": 8846
+        },
+        {
+          "session": "eg-test-051",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 433,
+          "end": 443
+        },
+        {
+          "session": "eg-test-051",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 2161,
+          "end": 2203
+        },
+        {
+          "session": "eg-test-052",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 2668,
+          "end": 2718
+        },
+        {
+          "session": "eg-test-052",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 1162,
+          "end": 1181
+        },
+        {
+          "session": "eg-test-053",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 3009,
+          "end": 3049
+        },
+        {
+          "session": "eg-test-053",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 5401,
+          "end": 5502
+        },
+        {
+          "session": "eg-test-053",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 4667,
+          "end": 5026
+        },
+        {
+          "session": "eg-test-054",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 4912,
+          "end": 4930
+        },
+        {
+          "session": "eg-test-054",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 504,
+          "end": 1104
+        },
+        {
+          "session": "eg-test-055",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 1248,
+          "end": 1258
+        },
+        {
+          "session": "eg-test-055",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 2057,
+          "end": 2568
+        },
+        {
+          "session": "eg-test-056",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 6609,
+          "end": 6749
+        },
+        {
+          "session": "eg-test-056",
+          "episode": 1,
+          "label": "voltage_sag_under_load",
+          "start": 273,
+          "end": 520
+        },
+        {
+          "session": "eg-test-056",
+          "episode": 2,
+          "label": "current_while_off",
+          "start": 7491,
+          "end": 7544
+        },
+        {
+          "session": "eg-test-057",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 6534,
+          "end": 6543
+        },
+        {
+          "session": "eg-test-057",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 1663,
+          "end": 1686
+        },
+        {
+          "session": "eg-test-057",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 171,
+          "end": 390
+        },
+        {
+          "session": "eg-test-058",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 3305,
+          "end": 3401
+        },
+        {
+          "session": "eg-test-058",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 2111,
+          "end": 2156
+        },
+        {
+          "session": "eg-test-059",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 1156,
+          "end": 1179
+        },
+        {
+          "session": "eg-test-059",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 416,
+          "end": 460
+        },
+        {
+          "session": "eg-test-059",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 2336,
+          "end": 2729
+        },
+        {
+          "session": "eg-test-060",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 3463,
+          "end": 3510
+        },
+        {
+          "session": "eg-test-060",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 3021,
+          "end": 3074
+        },
+        {
+          "session": "eg-test-060",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 1991,
+          "end": 1996
+        },
+        {
+          "session": "eg-test-061",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 1058,
+          "end": 1159
+        },
+        {
+          "session": "eg-test-061",
+          "episode": 1,
+          "label": "overcurrent_creep",
+          "start": 4692,
+          "end": 5292
+        },
+        {
+          "session": "eg-test-062",
+          "episode": 0,
+          "label": "implausible_values",
+          "start": 863,
+          "end": 882
+        },
+        {
+          "session": "eg-test-062",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 5680,
+          "end": 5691
+        },
+        {
+          "session": "eg-test-063",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 2942,
+          "end": 2978
+        },
+        {
+          "session": "eg-test-063",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 2662,
+          "end": 2722
+        },
+        {
+          "session": "eg-test-063",
+          "episode": 2,
+          "label": "current_fluctuation",
+          "start": 1856,
+          "end": 2060
+        },
+        {
+          "session": "eg-test-064",
+          "episode": 0,
+          "label": "current_while_off",
+          "start": 2288,
+          "end": 2354
+        },
+        {
+          "session": "eg-test-064",
+          "episode": 1,
+          "label": "implausible_values",
+          "start": 2066,
+          "end": 2079
+        },
+        {
+          "session": "eg-test-064",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 1054,
+          "end": 1280
+        },
+        {
+          "session": "eg-test-065",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 1242,
+          "end": 1842
+        },
+        {
+          "session": "eg-test-065",
+          "episode": 1,
+          "label": "dropout_stale",
+          "start": 2626,
+          "end": 2664
+        },
+        {
+          "session": "eg-test-065",
+          "episode": 2,
+          "label": "voltage_sag_under_load",
+          "start": 3767,
+          "end": 4024
+        },
+        {
+          "session": "eg-test-066",
+          "episode": 0,
+          "label": "voltage_sag_under_load",
+          "start": 267,
+          "end": 650
+        },
+        {
+          "session": "eg-test-066",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 2843,
+          "end": 2881
+        },
+        {
+          "session": "eg-test-067",
+          "episode": 0,
+          "label": "overcurrent_creep",
+          "start": 5310,
+          "end": 5910
+        },
+        {
+          "session": "eg-test-067",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 8459,
+          "end": 8544
+        },
+        {
+          "session": "eg-test-068",
+          "episode": 0,
+          "label": "dropout_stale",
+          "start": 622,
+          "end": 640
+        },
+        {
+          "session": "eg-test-068",
+          "episode": 1,
+          "label": "current_while_off",
+          "start": 3538,
+          "end": 3592
+        },
+        {
+          "session": "eg-test-068",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 2539,
+          "end": 2555
+        },
+        {
+          "session": "eg-test-069",
+          "episode": 0,
+          "label": "current_fluctuation",
+          "start": 2089,
+          "end": 2125
+        },
+        {
+          "session": "eg-test-069",
+          "episode": 1,
+          "label": "over_limit",
+          "start": 5659,
+          "end": 5694
+        },
+        {
+          "session": "eg-test-069",
+          "episode": 2,
+          "label": "implausible_values",
+          "start": 639,
+          "end": 645
+        }
+      ]
+    }
+  }
+}

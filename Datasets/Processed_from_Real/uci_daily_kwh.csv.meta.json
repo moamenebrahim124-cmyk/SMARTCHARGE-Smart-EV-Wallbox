@@ -1,0 +1,22 @@
+{
+  "bytes": 41697,
+  "citation": "Hebrail, G. & Berard, A. (2006). Individual Household Electric Power Consumption [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C58K54",
+  "created": "2026-10-27T00:13:09+00:00",
+  "days": 1442,
+  "derived_from": {
+    "file": "household_power_consumption.txt",
+    "sha256": "4259c9d7ece5dbee9ab8d53682baac68d791c864f0f64a52b4043cb3b90894b7"
+  },
+  "doi": "10.24432/C58K54",
+  "file": "uci_daily_kwh.csv",
+  "license": "CC BY 4.0",
+  "provenance": "PUBLIC-REAL:UCI-235",
+  "sha256": "517a27e2b765a1f6bb834de0fe72cd8ddc1ad3968751172c90b6fa3fa56c19d6",
+  "source": "UCI Machine Learning Repository - Individual Household Electric Power Consumption (id 235)",
+  "transformations": [
+    "daily kWh = mean(p_kw over valid minutes) x 24, valid if coverage >= 0.9",
+    "first and last (partial) days marked invalid"
+  ],
+  "url": "https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip",
+  "valid_days": 1418
+}

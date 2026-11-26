@@ -1,0 +1,20 @@
+{
+  "bytes": 223636,
+  "citation": "Zippenfenig, P. (2023). Open-Meteo.com Weather API. Zenodo. https://doi.org/10.5281/zenodo.7970649; Hersbach, H. et al. (2023). ERA5 hourly data on single levels. Copernicus C3S CDS.",
+  "downloaded": "2026-10-28T18:02:55+00:00",
+  "file": "cairo_archive_2025_11_2026_10.json",
+  "license": "Open-Meteo data: CC BY 4.0 (https://open-meteo.com/en/license); ERA5 reanalysis (Copernicus)",
+  "params": {
+    "end_date": "2026-10-24",
+    "hourly": "temperature_2m",
+    "latitude": 30.04,
+    "longitude": 31.24,
+    "start_date": "2025-11-01",
+    "timezone": "GMT"
+  },
+  "provenance": "PUBLIC-REAL:OPEN-METEO (ERA5 reanalysis / forecast)",
+  "sha256": "6d54a7731b47388a8c3b87a19e47dc284e1cdd63c688ef8e9bd74409d0ae7b80",
+  "source": "Open-Meteo",
+  "transformations": "none (raw API response, timezone=GMT)",
+  "url": "https://archive-api.open-meteo.com/v1/archive"
+}

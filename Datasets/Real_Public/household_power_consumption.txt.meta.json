@@ -1,0 +1,16 @@
+{
+  "bytes": 132960755,
+  "citation": "Hebrail, G. & Berard, A. (2006). Individual Household Electric Power Consumption [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C58K54",
+  "content": "One household in Sceaux (near Paris), Dec 2006 - Nov 2010, 1-minute averages. Not measured at this project's house or with this project's sensors.",
+  "doi": "10.24432/C58K54",
+  "downloaded": "2026-10-26T23:27:33+00:00",
+  "file": "household_power_consumption.txt",
+  "license": "CC BY 4.0",
+  "provenance": "PUBLIC-REAL",
+  "sha256": "4259c9d7ece5dbee9ab8d53682baac68d791c864f0f64a52b4043cb3b90894b7",
+  "source": "UCI Machine Learning Repository - Individual Household Electric Power Consumption (id 235)",
+  "transformations": [
+    "extracted from uci_household_power.zip"
+  ],
+  "url": "https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip"
+}

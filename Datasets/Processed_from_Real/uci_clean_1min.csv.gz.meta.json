@@ -1,0 +1,32 @@
+{
+  "bytes": 17663104,
+  "citation": "Hebrail, G. & Berard, A. (2006). Individual Household Electric Power Consumption [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C58K54",
+  "created": "2026-10-27T00:13:09+00:00",
+  "derived_from": {
+    "file": "household_power_consumption.txt",
+    "sha256": "4259c9d7ece5dbee9ab8d53682baac68d791c864f0f64a52b4043cb3b90894b7"
+  },
+  "doi": "10.24432/C58K54",
+  "file": "uci_clean_1min.csv.gz",
+  "license": "CC BY 4.0",
+  "missing_value_stats": {
+    "dropped_minutes_long_gaps": 25903,
+    "interpolated_minutes": 76,
+    "missing_minutes": 25979,
+    "missing_pct": 1.252,
+    "rows_in_file": 2075259,
+    "rows_on_minute_grid": 2075259
+  },
+  "provenance": "PUBLIC-REAL:UCI-235",
+  "sha256": "03e3802ebb155e04b4cc6474c25cd688e46648052ed3e48e4825176359e3f145",
+  "source": "UCI Machine Learning Repository - Individual Household Electric Power Consumption (id 235)",
+  "transformations": [
+    "parsed Date+Time (dd/mm/yyyy HH:MM:SS, local time, no DST handling in source)",
+    "'?' -> NaN; re-gridded to every minute (absent rows = missing)",
+    "NaN runs <= 5 min linearly interpolated (interpolated=1)",
+    "longer NaN runs kept NaN (valid=0), never used",
+    "columns renamed: Global_active_power->p_kw, Global_reactive_power->q_kvar, Voltage->v, Global_intensity->i_a",
+    "sub-metering columns dropped (not used)"
+  ],
+  "url": "https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip"
+}
