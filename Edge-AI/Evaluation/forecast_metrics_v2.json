@@ -1,0 +1,175 @@
+{
+  "version": "forecast-v2.0.0-baseline",
+  "created": "2026-10-27T01:39:52+00:00",
+  "shipped": "naive",
+  "decision": "v2 weather model did NOT beat linear extrapolation on both validation and test of REAL consumption data; the baseline (MTD / k x days) is shipped, with empirical crossing probabilities",
+  "uci_paris_real": {
+    "dataset": "uci_paris_real",
+    "train_months": 23,
+    "val_months": 11,
+    "test_months": 6,
+    "level_window": 7,
+    "coef_cdd_hdd_ramadan": [
+      0.21761299854345187,
+      0.0163395208114811,
+      0.0
+    ],
+    "validation": {
+      "months": 11,
+      "mae_v2_climatology_kwh": 59.918438347230804,
+      "mae_v2_oracle_weather_kwh": 56.607373247423936,
+      "mae_naive_kwh": 54.346392730303016,
+      "by_days_elapsed": {
+        "3": {
+          "v2_climatology": 97.9596808941655,
+          "naive": 81.39411090909093
+        },
+        "5": {
+          "v2_climatology": 83.48910133364085,
+          "naive": 79.22600363636361
+        },
+        "10": {
+          "v2_climatology": 76.66013539033338,
+          "naive": 71.85114636363632
+        },
+        "15": {
+          "v2_climatology": 40.0690966456235,
+          "naive": 55.27947199999997
+        },
+        "20": {
+          "v2_climatology": 39.82568816483171,
+          "naive": 23.764854454545414
+        },
+        "25": {
+          "v2_climatology": 21.506927654789934,
+          "naive": 14.562769018181847
+        }
+      }
+    },
+    "test": {
+      "months": 6,
+      "mae_v2_climatology_kwh": 41.80101155161373,
+      "mae_v2_oracle_weather_kwh": 45.05465222317949,
+      "mae_naive_kwh": 48.8754802592593,
+      "by_days_elapsed": {
+        "3": {
+          "v2_climatology": 60.178869433344005,
+          "naive": 81.95285000000011
+        },
+        "5": {
+          "v2_climatology": 55.53088137825066,
+          "naive": 63.80990333333339
+        },
+        "10": {
+          "v2_climatology": 49.38702615039218,
+          "naive": 39.70653000000002
+        },
+        "15": {
+          "v2_climatology": 41.123650397137794,
+          "naive": 48.34878222222223
+        },
+        "20": {
+          "v2_climatology": 22.37254585710146,
+          "naive": 33.72560333333339
+        },
+        "25": {
+          "v2_climatology": 22.213096093456368,
+          "naive": 25.7092126666667
+        }
+      }
+    },
+    "test_band_coverage_10_90": 0.9444444444444444,
+    "candidates_val_mae": {
+      "7": 59.918438347230804,
+      "14": 60.26918957036376,
+      "0": 60.261416542326565
+    },
+    "v1_mae_val_kwh": 52.0252901887298,
+    "v1_mae_test_kwh": 50.41602255534162
+  },
+  "egypt_model_MODELED": {
+    "dataset": "egypt_model_MODELED",
+    "train_months": 24,
+    "val_months": 12,
+    "test_months": 24,
+    "level_window": 14,
+    "coef_cdd_hdd_ramadan": [
+      0.10149249771320207,
+      0.015463891446328057,
+      -0.0414577340204116
+    ],
+    "validation": {
+      "months": 12,
+      "mae_v2_climatology_kwh": 21.052435934075326,
+      "mae_v2_oracle_weather_kwh": 15.066792994029022,
+      "mae_naive_kwh": 22.04474662037036,
+      "by_days_elapsed": {
+        "3": {
+          "v2_climatology": 32.867558116538675,
+          "naive": 42.84197222222222
+        },
+        "5": {
+          "v2_climatology": 31.549304603878863,
+          "naive": 29.75646666666667
+        },
+        "10": {
+          "v2_climatology": 20.83922677126948,
+          "naive": 27.696849999999994
+        },
+        "15": {
+          "v2_climatology": 18.2849880170785,
+          "naive": 17.795633333333324
+        },
+        "20": {
+          "v2_climatology": 13.443078464398829,
+          "naive": 10.12870416666665
+        },
+        "25": {
+          "v2_climatology": 9.330459631287619,
+          "naive": 4.048853333333298
+        }
+      }
+    },
+    "test": {
+      "months": 24,
+      "mae_v2_climatology_kwh": 25.68385854219585,
+      "mae_v2_oracle_weather_kwh": 12.834744890316008,
+      "mae_naive_kwh": 30.677864907407397,
+      "by_days_elapsed": {
+        "3": {
+          "v2_climatology": 36.787049655295235,
+          "naive": 54.621263888888876
+        },
+        "5": {
+          "v2_climatology": 39.109819340722275,
+          "naive": 45.53249166666666
+        },
+        "10": {
+          "v2_climatology": 31.864394875706708,
+          "naive": 32.43790416666666
+        },
+        "15": {
+          "v2_climatology": 24.011360447599387,
+          "naive": 27.08826388888888
+        },
+        "20": {
+          "v2_climatology": 14.71374815317691,
+          "naive": 17.378862499999972
+        },
+        "25": {
+          "v2_climatology": 7.616778780674582,
+          "naive": 7.008403333333331
+        }
+      }
+    },
+    "test_band_coverage_10_90": 0.6944444444444444,
+    "candidates_val_mae": {
+      "7": 21.572783118743345,
+      "14": 21.052435934075326,
+      "0": 21.240554349859565
+    }
+  },
+  "user_bills": "NOT PROVIDED - no evaluation against the user's bills possible",
+  "segment_crossing_probability": "empirical relative month-end error quantiles by days elapsed (training months)",
+  "note": "Egypt-model results are a sanity check: the data were generated from the same Cairo temperatures."
+}

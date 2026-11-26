@@ -1,0 +1,321 @@
+{
+  "model_version": "anomaly-v2.0.0-egypt-evonly",
+  "iteration": 2,
+  "iteration_note": "iteration 1 (union-validation threshold, a-priori sag_vstd 1.2 V) gave 2.60 false alarms / 10 h on the Egyptian test split; iteration 2 changes (per-domain threshold, sag_vstd tuned) were chosen on validation only, but the test split has been seen twice",
+  "sag_vstd_tuned_on_val": 2.0,
+  "selected": "kmeans4",
+  "model_sha256": "3063c02d863bbfd44119777a68094800197c2fc1347bff0b7344225dfcc59221",
+  "detection_tolerance_episodes_per_class": 1,
+  "candidates_val": [
+    {
+      "name": "kmeans4",
+      "eligible": true,
+      "val_ml_class_detection": 0.8585434173669467,
+      "threshold": 95.92713129171786,
+      "val_fp_per_10h": 0.14091674169178378,
+      "size": {
+        "params": 16,
+        "flash_bytes_est": 701,
+        "ram_bytes_est": 916
+      }
+    },
+    {
+      "name": "kmeans8",
+      "eligible": true,
+      "val_ml_class_detection": 0.43137254901960786,
+      "threshold": 73.95334244934001,
+      "val_fp_per_10h": 0.14091674169178378,
+      "size": {
+        "params": 32,
+        "flash_bytes_est": 765,
+        "ram_bytes_est": 916
+      }
+    },
+    {
+      "name": "kmeans16",
+      "eligible": true,
+      "val_ml_class_detection": 0.6288515406162465,
+      "threshold": 23.783529450154184,
+      "val_fp_per_10h": 0.14091674169178378,
+      "size": {
+        "params": 64,
+        "flash_bytes_est": 893,
+        "ram_bytes_est": 916
+      }
+    },
+    {
+      "name": "autoencoder",
+      "eligible": true,
+      "val_ml_class_detection": 0.8585434173669467,
+      "threshold": 0.12477468981581073,
+      "val_fp_per_10h": 0.21137511253767566,
+      "size": {
+        "params": 135,
+        "flash_bytes_est": 1177,
+        "ram_bytes_est": 980
+      }
+    }
+  ],
+  "before_run3_model_v1": {
+    "egypt_test_run3_rules_with_house_SIM": {
+      "fp_per_10h": 25.552,
+      "fp_alarms": 305,
+      "normal_hours": 119.4,
+      "detected": {
+        "current_fluctuation": "9/11",
+        "voltage_sag_under_load": "11/12",
+        "overcurrent_creep": "8/8",
+        "current_while_off": "10/10",
+        "implausible_values": "12/12",
+        "dropout_stale": "13/14",
+        "over_limit": "10/10"
+      },
+      "creep_median_latency_s": 179.5,
+      "creep_margin_a": 0.8816000000000006
+    },
+    "egypt_test_ev_only_REAL": {
+      "fp_per_10h": 25.552,
+      "fp_alarms": 305,
+      "normal_hours": 119.4,
+      "detected": {
+        "current_fluctuation": "9/11",
+        "voltage_sag_under_load": "11/12",
+        "overcurrent_creep": "8/8",
+        "current_while_off": "10/10",
+        "implausible_values": "12/12",
+        "dropout_stale": "13/14"
+      },
+      "creep_median_latency_s": 179.5,
+      "creep_margin_a": 0.8816000000000006
+    },
+    "egypt_test_ev_only_REAL_ml_only": {
+      "fp_per_10h": 25.552,
+      "fp_alarms": 305,
+      "normal_hours": 119.4,
+      "detected": {
+        "current_fluctuation": "9/11",
+        "voltage_sag_under_load": "11/12",
+        "overcurrent_creep": "8/8",
+        "current_while_off": "0/10",
+        "implausible_values": "10/12",
+        "dropout_stale": "2/14"
+      },
+      "creep_median_latency_s": 292.0,
+      "creep_margin_a": 1.6111500000000003
+    },
+    "egypt_test_ev_only_REAL_by_condition": {
+      "all": {
+        "fp_per_10h": 25.552,
+        "alarms": 305,
+        "hours": 119.4
+      },
+      "summer_evening": {
+        "fp_per_10h": 48.121,
+        "alarms": 126,
+        "hours": 26.2
+      },
+      "ramadan": {
+        "fp_per_10h": 10.158,
+        "alarms": 10,
+        "hours": 9.8
+      },
+      "v_below_210": {
+        "fp_per_10h": 34.588,
+        "alarms": 90,
+        "hours": 26.0
+      }
+    },
+    "uci_test_ev_only_REAL": {
+      "fp_per_10h": 0.431,
+      "fp_alarms": 5,
+      "normal_hours": 115.9,
+      "detected": {
+        "current_fluctuation": "10/10",
+        "voltage_sag_under_load": "15/15",
+        "overcurrent_creep": "12/13",
+        "current_while_off": "10/10",
+        "implausible_values": "9/9",
+        "dropout_stale": "9/9"
+      },
+      "creep_median_latency_s": 77.0,
+      "creep_margin_a": 4.197850000000001
+    }
+  },
+  "after_v2": {
+    "egypt_test_ev_only_REAL": {
+      "fp_per_10h": 0.335,
+      "fp_alarms": 4,
+      "normal_hours": 119.4,
+      "detected": {
+        "current_fluctuation": "9/11",
+        "voltage_sag_under_load": "11/12",
+        "overcurrent_creep": "8/8",
+        "current_while_off": "10/10",
+        "implausible_values": "12/12",
+        "dropout_stale": "13/14"
+      },
+      "creep_median_latency_s": 236.5,
+      "creep_margin_a": 0.8192500000000003
+    },
+    "egypt_test_ev_only_REAL_ml_only": {
+      "fp_per_10h": 0.335,
+      "fp_alarms": 4,
+      "normal_hours": 119.4,
+      "detected": {
+        "current_fluctuation": "9/11",
+        "voltage_sag_under_load": "11/12",
+        "overcurrent_creep": "8/8",
+        "current_while_off": "0/10",
+        "implausible_values": "10/12",
+        "dropout_stale": "0/14"
+      },
+      "creep_median_latency_s": 604.0,
+      "creep_margin_a": 2.6224000000000007
+    },
+    "egypt_test_ev_only_REAL_by_condition": {
+      "all": {
+        "fp_per_10h": 0.335,
+        "alarms": 4,
+        "hours": 119.4
+      },
+      "summer_evening": {
+        "fp_per_10h": 0.0,
+        "alarms": 0,
+        "hours": 26.2
+      },
+      "ramadan": {
+        "fp_per_10h": 1.016,
+        "alarms": 1,
+        "hours": 9.8
+      },
+      "v_below_210": {
+        "fp_per_10h": 0.0,
+        "alarms": 0,
+        "hours": 26.0
+      }
+    },
+    "uci_test_ev_only_REAL": {
+      "fp_per_10h": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 115.9,
+      "detected": {
+        "current_fluctuation": "10/10",
+        "voltage_sag_under_load": "14/15",
+        "overcurrent_creep": "12/13",
+        "current_while_off": "10/10",
+        "implausible_values": "9/9",
+        "dropout_stale": "9/9"
+      },
+      "creep_median_latency_s": 256.5,
+      "creep_margin_a": 0.7631499999999996
+    },
+    "uci_test_ev_only_REAL_ml_only": {
+      "fp_per_10h": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 115.9,
+      "detected": {
+        "current_fluctuation": "10/10",
+        "voltage_sag_under_load": "14/15",
+        "overcurrent_creep": "11/13",
+        "current_while_off": "0/10",
+        "implausible_values": "7/9",
+        "dropout_stale": "0/9"
+      },
+      "creep_median_latency_s": 604.0,
+      "creep_margin_a": 6.0425
+    },
+    "egypt_test_with_house_rules_SIM": {
+      "fp_per_10h": 0.335,
+      "fp_alarms": 4,
+      "normal_hours": 119.4,
+      "detected": {
+        "current_fluctuation": "9/11",
+        "voltage_sag_under_load": "11/12",
+        "overcurrent_creep": "8/8",
+        "current_while_off": "10/10",
+        "implausible_values": "12/12",
+        "dropout_stale": "13/14",
+        "over_limit": "10/10"
+      },
+      "creep_median_latency_s": 236.5,
+      "creep_margin_a": 0.8192500000000003
+    }
+  },
+  "tolerance_check": {
+    "egypt_test_ev_only_REAL:current_fluctuation": {
+      "before": "9/11",
+      "after": "9/11",
+      "within_tolerance": true
+    },
+    "egypt_test_ev_only_REAL:voltage_sag_under_load": {
+      "before": "11/12",
+      "after": "11/12",
+      "within_tolerance": true
+    },
+    "egypt_test_ev_only_REAL:overcurrent_creep": {
+      "before": "8/8",
+      "after": "8/8",
+      "within_tolerance": true
+    },
+    "egypt_test_ev_only_REAL:current_while_off": {
+      "before": "10/10",
+      "after": "10/10",
+      "within_tolerance": true
+    },
+    "egypt_test_ev_only_REAL:implausible_values": {
+      "before": "12/12",
+      "after": "12/12",
+      "within_tolerance": true
+    },
+    "egypt_test_ev_only_REAL:dropout_stale": {
+      "before": "13/14",
+      "after": "13/14",
+      "within_tolerance": true
+    },
+    "uci_test_ev_only_REAL:current_fluctuation": {
+      "before": "10/10",
+      "after": "10/10",
+      "within_tolerance": true
+    },
+    "uci_test_ev_only_REAL:voltage_sag_under_load": {
+      "before": "15/15",
+      "after": "14/15",
+      "within_tolerance": true
+    },
+    "uci_test_ev_only_REAL:overcurrent_creep": {
+      "before": "12/13",
+      "after": "12/13",
+      "within_tolerance": true
+    },
+    "uci_test_ev_only_REAL:current_while_off": {
+      "before": "10/10",
+      "after": "10/10",
+      "within_tolerance": true
+    },
+    "uci_test_ev_only_REAL:implausible_values": {
+      "before": "9/9",
+      "after": "9/9",
+      "within_tolerance": true
+    },
+    "uci_test_ev_only_REAL:dropout_stale": {
+      "before": "9/9",
+      "after": "9/9",
+      "within_tolerance": true
+    }
+  },
+  "validation_v2": {
+    "fp_per_10h": 0.141,
+    "fp_alarms": 2,
+    "normal_hours": 141.9,
+    "detected": {
+      "current_fluctuation": "11/17",
+      "voltage_sag_under_load": "19/19",
+      "overcurrent_creep": "14/14",
+      "current_while_off": "19/19",
+      "implausible_values": "15/15",
+      "dropout_stale": "18/19"
+    },
+    "creep_median_latency_s": 231.0,
+    "creep_margin_a": 0.84605
+  }
+}

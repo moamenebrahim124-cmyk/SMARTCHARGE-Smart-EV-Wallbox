@@ -1,0 +1,89 @@
+{
+  "model_version": "egypt-load-1.0.0",
+  "created": "2026-10-27T01:25:05+00:00",
+  "seed": 20261027,
+  "label": "UNCALIBRATED - DEFAULT EGYPTIAN PROFILE",
+  "statement": "Egyptian household behaviour is MODELED, calibrated to the user's bills where provided - not measured by this project's sensors.",
+  "profile_labels": {
+    "latitude": "USER",
+    "longitude": "USER",
+    "city": "USER",
+    "residents": "DEFAULT - NOT USER DATA",
+    "meter_type": "DEFAULT - NOT USER DATA",
+    "customer_service_fee_egp": "DEFAULT - NOT USER DATA",
+    "air_conditioners": "DEFAULT - NOT USER DATA",
+    "electric_water_heater": "DEFAULT - NOT USER DATA",
+    "ev.usable_battery_kwh": "MISSING (never assumed)",
+    "ev.charger_setting_a": "DEFAULT - NOT USER DATA"
+  },
+  "profile_values_used": {
+    "latitude": 30.04,
+    "longitude": 31.24,
+    "city": "Cairo",
+    "residents": 4,
+    "meter_type": "prepaid",
+    "customer_service_fee_egp": 0.0,
+    "air_conditioners": [
+      {
+        "hp": 1.5,
+        "inverter": false
+      },
+      {
+        "hp": 1.5,
+        "inverter": false
+      }
+    ],
+    "electric_water_heater": {
+      "present": true,
+      "kw": 1.5
+    },
+    "ev": {
+      "usable_battery_kwh": null,
+      "charger_setting_a": 16
+    }
+  },
+  "assumptions": [
+    "base load 6 kWh/day for 4 residents, scaled linearly with residents",
+    "base shape = 0.5 x UCI quarter-hour median shape (France, 2006-2008) + 0.5 x Egyptian activity pattern",
+    "Egyptian pattern: evening peak 19:00-00:00 (x1.35-1.55), late nights, low 02:00-05:00",
+    "weekend = Friday and Saturday: morning shifted 1.5 h later, +8 % energy",
+    "Ramadan (Umm al-Qura month 9, +-1 day vs Egypt's announcement): daytime x0.7, iftar peak x1.7 for 90 min from the computed sunset, x1.35 until 01:30, suhoor x1.2 in the 75 min before the computed Fajr (19.5 deg)",
+    "AC: electrical input 0.93 kW per HP; demand = clip((T - 26 C) / 14 K, 0, 1); use probability by hour 0.25 (morning) / 0.6 (13-18) / 0.9 (19-02) / 0.75 (02-07) for the first unit, x0.6 for each further unit",
+    "non-inverter AC: compressor cycles at full power, 15 min period, duty 0.15 + 0.85 x demand, 1 s inrush x3 at each start (1 s datasets only)",
+    "inverter AC: continuous 0.75 x rated x (0.25 + 0.75 x demand)",
+    "water heater: daily energy 0.8 (T_mean >= 30 C) .. 3.2 kWh (T_mean <= 12 C) for 4 residents; 40 % drawn 06-09, 45 % 19-23, 15 % rest; thermostat cycles at rated kW",
+    "power factor: base 0.90, AC 0.85, heater 1.0; supply 220 V nominal for current conversion",
+    "weather: Open-Meteo ERA5 hourly 2 m temperature for the configured coordinates, local time Africa/Cairo (IANA tz)"
+  ],
+  "calibration": {
+    "status": "UNCALIBRATED - DEFAULT EGYPTIAN PROFILE",
+    "base_scale": 1.0,
+    "ac_scale": 1.0,
+    "months": []
+  },
+  "weather": {
+    "source": "Open-Meteo archive (ERA5)",
+    "cache": "data/raw/open_meteo/cairo_archive_2021_2025.json",
+    "license": "Open-Meteo data: CC BY 4.0 (https://open-meteo.com/en/license); ERA5 reanalysis (Copernicus)"
+  },
+  "mean_monthly_kwh_by_calendar_month_2021_2025": {
+    "1": 262.2,
+    "2": 242.1,
+    "3": 283.0,
+    "4": 343.5,
+    "5": 470.1,
+    "6": 579.9,
+    "7": 694.6,
+    "8": 682.4,
+    "9": 525.3,
+    "10": 372.4,
+    "11": 274.4,
+    "12": 258.4
+  },
+  "component_share_pct": {
+    "base": 43.1,
+    "ac": 45.2,
+    "heater": 11.7
+  },
+  "annual_kwh_mean": 4988.0
+}

@@ -1,0 +1,1166 @@
+{
+  "model_version": "anomaly-v1.0.0",
+  "selected": "kmeans4",
+  "model_sha256": "4b3fa9892c1e9954095688c597df47fb3df941b2d86510aee86cbd8af4fb19d3",
+  "n_consec": 5,
+  "warmup_s": 12,
+  "target_fp_per_10h": 0.5,
+  "candidates_val": [
+    {
+      "name": "kmeans4",
+      "eligible": true,
+      "val_ml_class_detection": 0.8888888888888888,
+      "threshold": 11.218601944272596,
+      "size": {
+        "params": 16,
+        "flash_bytes_est": 657,
+        "ram_bytes_est": 916
+      },
+      "val_fp_per_10h": 0.2833953916760476
+    },
+    {
+      "name": "kmeans8",
+      "eligible": true,
+      "val_ml_class_detection": 0.8888888888888888,
+      "threshold": 9.803281473819963,
+      "size": {
+        "params": 32,
+        "flash_bytes_est": 721,
+        "ram_bytes_est": 916
+      },
+      "val_fp_per_10h": 0.4250930875140714
+    },
+    {
+      "name": "kmeans16",
+      "eligible": true,
+      "val_ml_class_detection": 0.8888888888888888,
+      "threshold": 6.704474806539561,
+      "size": {
+        "params": 64,
+        "flash_bytes_est": 849,
+        "ram_bytes_est": 916
+      },
+      "val_fp_per_10h": 0.4250930875140714
+    },
+    {
+      "name": "autoencoder",
+      "eligible": true,
+      "val_ml_class_detection": 0.8888888888888888,
+      "threshold": 0.012306507114855569,
+      "size": {
+        "params": 135,
+        "flash_bytes_est": 1133,
+        "ram_bytes_est": 980
+      },
+      "val_fp_per_10h": 0.4250930875140714
+    }
+  ],
+  "validation": {
+    "ml": {
+      "fp_per_10h_normal_frames": 0.2833953916760476,
+      "fp_alarms": 2,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 4.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 88.0,
+          "median_margin_to_22A_at_alarm": 1.9420000000000002
+        },
+        "current_while_off": {
+          "detected": 0,
+          "episodes": 8,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 4,
+          "episodes": 12,
+          "rate": 0.3333333333333333,
+          "median_latency_s": 11.5
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.7256637168141593,
+        "voltage_sag_under_load": 0.8498150431565968,
+        "overcurrent_creep": 0.06933333333333333,
+        "current_while_off": 0.0,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.32831325301204817,
+        "over_limit": 0.23574144486692014
+      }
+    },
+    "baseline_pattern_rules": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 5.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 219.0,
+          "median_margin_to_22A_at_alarm": 0.783100000000001
+        },
+        "current_while_off": {
+          "detected": 0,
+          "episodes": 8,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 0,
+          "episodes": 12,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "over_limit": {
+          "detected": 3,
+          "episodes": 7,
+          "rate": 0.42857142857142855,
+          "median_latency_s": 6.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.679519595448799,
+        "voltage_sag_under_load": 0.5975339087546239,
+        "overcurrent_creep": 0.5713333333333334,
+        "current_while_off": 0.0,
+        "implausible_values": 0.9090909090909091,
+        "dropout_stale": 0.0,
+        "over_limit": 0.08745247148288973
+      }
+    },
+    "safety_rules": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 0,
+          "episodes": 12,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "voltage_sag_under_load": {
+          "detected": 0,
+          "episodes": 11,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "overcurrent_creep": {
+          "detected": 3,
+          "episodes": 5,
+          "rate": 0.6,
+          "median_latency_s": 100.0,
+          "median_margin_to_22A_at_alarm": -0.11540000000000106
+        },
+        "current_while_off": {
+          "detected": 8,
+          "episodes": 8,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 8.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.0,
+        "voltage_sag_under_load": 0.0,
+        "overcurrent_creep": 0.45766666666666667,
+        "current_while_off": 0.958656330749354,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.963855421686747,
+        "over_limit": 0.8935361216730038
+      }
+    },
+    "ml_plus_safety_rules": {
+      "fp_per_10h_normal_frames": 0.2833953916760476,
+      "fp_alarms": 2,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 4.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 88.0,
+          "median_margin_to_22A_at_alarm": 1.9420000000000002
+        },
+        "current_while_off": {
+          "detected": 8,
+          "episodes": 8,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.7256637168141593,
+        "voltage_sag_under_load": 0.8498150431565968,
+        "overcurrent_creep": 0.5113333333333333,
+        "current_while_off": 0.958656330749354,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.963855421686747,
+        "over_limit": 1.0
+      }
+    },
+    "baseline_all_rules": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 5.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 219.0,
+          "median_margin_to_22A_at_alarm": 0.783100000000001
+        },
+        "current_while_off": {
+          "detected": 8,
+          "episodes": 8,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 7.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.679519595448799,
+        "voltage_sag_under_load": 0.5975339087546239,
+        "overcurrent_creep": 0.5713333333333334,
+        "current_while_off": 0.958656330749354,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.963855421686747,
+        "over_limit": 0.9239543726235742
+      }
+    },
+    "shipped_ml_plus_all_rules": {
+      "fp_per_10h_normal_frames": 0.2833953916760476,
+      "fp_alarms": 2,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 4.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 88.0,
+          "median_margin_to_22A_at_alarm": 0.9867999999999988
+        },
+        "current_while_off": {
+          "detected": 8,
+          "episodes": 8,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.7256637168141593,
+        "voltage_sag_under_load": 0.8498150431565968,
+        "overcurrent_creep": 0.602,
+        "current_while_off": 0.958656330749354,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.963855421686747,
+        "over_limit": 1.0
+      }
+    },
+    "baseline_pattern_rules_tuned": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 4.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 197.0,
+          "median_margin_to_22A_at_alarm": 1.3274000000000008
+        },
+        "current_while_off": {
+          "detected": 0,
+          "episodes": 8,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 0,
+          "episodes": 12,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.7250316055625791,
+        "voltage_sag_under_load": 0.8066584463625154,
+        "overcurrent_creep": 0.6183333333333333,
+        "current_while_off": 0.0,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.0,
+        "over_limit": 0.22813688212927757
+      }
+    },
+    "baseline_all_rules_tuned": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 4.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 197.0,
+          "median_margin_to_22A_at_alarm": 1.3274000000000008
+        },
+        "current_while_off": {
+          "detected": 8,
+          "episodes": 8,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.7250316055625791,
+        "voltage_sag_under_load": 0.8066584463625154,
+        "overcurrent_creep": 0.6183333333333333,
+        "current_while_off": 0.958656330749354,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.963855421686747,
+        "over_limit": 0.9961977186311787
+      }
+    },
+    "shipped_plus_tuned_pattern_rules": {
+      "fp_per_10h_normal_frames": 0.2833953916760476,
+      "fp_alarms": 2,
+      "normal_hours": 70.57277777777777,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 37.63666666666666,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 8,
+          "episodes": 12,
+          "rate": 0.6666666666666666,
+          "median_latency_s": 4.0
+        },
+        "voltage_sag_under_load": {
+          "detected": 11,
+          "episodes": 11,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "overcurrent_creep": {
+          "detected": 5,
+          "episodes": 5,
+          "rate": 1.0,
+          "median_latency_s": 88.0,
+          "median_margin_to_22A_at_alarm": 1.3595000000000006
+        },
+        "current_while_off": {
+          "detected": 8,
+          "episodes": 8,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 7,
+          "episodes": 7,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.7256637168141593,
+        "voltage_sag_under_load": 0.8498150431565968,
+        "overcurrent_creep": 0.6406666666666667,
+        "current_while_off": 0.958656330749354,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.963855421686747,
+        "over_limit": 1.0
+      }
+    },
+    "ml_class_accuracy_on_detected": 0.9991670137442732
+  },
+  "test": {
+    "ml": {
+      "fp_per_10h_normal_frames": 0.4314425761915605,
+      "fp_alarms": 5,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 0.4195902002377678,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 15,
+          "episodes": 15,
+          "rate": 1.0,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 80.0,
+          "median_margin_to_22A_at_alarm": 4.197850000000001
+        },
+        "current_while_off": {
+          "detected": 0,
+          "episodes": 10,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 9,
+          "rate": 0.7777777777777778,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 4,
+          "episodes": 9,
+          "rate": 0.4444444444444444,
+          "median_latency_s": 10.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9580536912751678,
+        "voltage_sag_under_load": 0.8211382113821138,
+        "overcurrent_creep": 0.1576923076923077,
+        "current_while_off": 0.0,
+        "implausible_values": 0.7701149425287356,
+        "dropout_stale": 0.41379310344827586,
+        "over_limit": 0.13932291666666666
+      }
+    },
+    "baseline_pattern_rules": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 7.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 14,
+          "episodes": 15,
+          "rate": 0.9333333333333333,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 256.5,
+          "median_margin_to_22A_at_alarm": 0.7631499999999996
+        },
+        "current_while_off": {
+          "detected": 0,
+          "episodes": 10,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 9,
+          "rate": 0.7777777777777778,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 0,
+          "episodes": 9,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "over_limit": {
+          "detected": 3,
+          "episodes": 12,
+          "rate": 0.25,
+          "median_latency_s": 5.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9395973154362416,
+        "voltage_sag_under_load": 0.6711833785004516,
+        "overcurrent_creep": 0.48846153846153845,
+        "current_while_off": 0.0,
+        "implausible_values": 0.632183908045977,
+        "dropout_stale": 0.0,
+        "over_limit": 0.03125
+      }
+    },
+    "safety_rules": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 0,
+          "episodes": 10,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "voltage_sag_under_load": {
+          "detected": 0,
+          "episodes": 15,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "overcurrent_creep": {
+          "detected": 8,
+          "episodes": 13,
+          "rate": 0.6153846153846154,
+          "median_latency_s": 231.0,
+          "median_margin_to_22A_at_alarm": -0.1651000000000007
+        },
+        "current_while_off": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 8.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.0,
+        "voltage_sag_under_load": 0.0,
+        "overcurrent_creep": 0.38243589743589745,
+        "current_while_off": 0.9669421487603306,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.9761273209549072,
+        "over_limit": 0.9375
+      }
+    },
+    "ml_plus_safety_rules": {
+      "fp_per_10h_normal_frames": 0.4314425761915605,
+      "fp_alarms": 5,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 0.4195902002377678,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 15,
+          "episodes": 15,
+          "rate": 1.0,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 80.0,
+          "median_margin_to_22A_at_alarm": 4.197850000000001
+        },
+        "current_while_off": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9580536912751678,
+        "voltage_sag_under_load": 0.8211382113821138,
+        "overcurrent_creep": 0.526025641025641,
+        "current_while_off": 0.9669421487603306,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.9761273209549072,
+        "over_limit": 0.9986979166666666
+      }
+    },
+    "baseline_all_rules": {
+      "fp_per_10h_normal_frames": 0.0,
+      "fp_alarms": 0,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 0.0,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 7.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 14,
+          "episodes": 15,
+          "rate": 0.9333333333333333,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 256.5,
+          "median_margin_to_22A_at_alarm": 0.7631499999999996
+        },
+        "current_while_off": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 8.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9395973154362416,
+        "voltage_sag_under_load": 0.6711833785004516,
+        "overcurrent_creep": 0.48846153846153845,
+        "current_while_off": 0.9669421487603306,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.9761273209549072,
+        "over_limit": 0.9518229166666666
+      }
+    },
+    "shipped_ml_plus_all_rules": {
+      "fp_per_10h_normal_frames": 0.4314425761915605,
+      "fp_alarms": 5,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 0.4195902002377678,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 15,
+          "episodes": 15,
+          "rate": 1.0,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 77.0,
+          "median_margin_to_22A_at_alarm": 4.197850000000001
+        },
+        "current_while_off": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9580536912751678,
+        "voltage_sag_under_load": 0.8211382113821138,
+        "overcurrent_creep": 0.6126923076923076,
+        "current_while_off": 0.9669421487603306,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.9761273209549072,
+        "over_limit": 0.9986979166666666
+      }
+    },
+    "baseline_pattern_rules_tuned": {
+      "fp_per_10h_normal_frames": 2.3297899114344265,
+      "fp_alarms": 27,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 2.7972680015851186,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 15,
+          "episodes": 15,
+          "rate": 1.0,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 234.0,
+          "median_margin_to_22A_at_alarm": 1.2664999999999988
+        },
+        "current_while_off": {
+          "detected": 0,
+          "episodes": 10,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "implausible_values": {
+          "detected": 7,
+          "episodes": 9,
+          "rate": 0.7777777777777778,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 0,
+          "episodes": 9,
+          "rate": 0.0,
+          "median_latency_s": null
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9572147651006712,
+        "voltage_sag_under_load": 0.7971996386630533,
+        "overcurrent_creep": 0.5224358974358975,
+        "current_while_off": 0.0,
+        "implausible_values": 0.7701149425287356,
+        "dropout_stale": 0.0,
+        "over_limit": 0.13671875
+      }
+    },
+    "baseline_all_rules_tuned": {
+      "fp_per_10h_normal_frames": 2.3297899114344265,
+      "fp_alarms": 27,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 2.7972680015851186,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 15,
+          "episodes": 15,
+          "rate": 1.0,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 234.0,
+          "median_margin_to_22A_at_alarm": 1.2664999999999988
+        },
+        "current_while_off": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9572147651006712,
+        "voltage_sag_under_load": 0.7971996386630533,
+        "overcurrent_creep": 0.5224358974358975,
+        "current_while_off": 0.9669421487603306,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.9761273209549072,
+        "over_limit": 0.9973958333333334
+      }
+    },
+    "shipped_plus_tuned_pattern_rules": {
+      "fp_per_10h_normal_frames": 2.7612324876259873,
+      "fp_alarms": 32,
+      "normal_hours": 115.89027777777778,
+      "fp_per_10h_clean_sessions": 3.216858201822886,
+      "clean_hours": 71.49833333333333,
+      "episode_detection": {
+        "current_fluctuation": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.5
+        },
+        "voltage_sag_under_load": {
+          "detected": 15,
+          "episodes": 15,
+          "rate": 1.0,
+          "median_latency_s": 36.0
+        },
+        "overcurrent_creep": {
+          "detected": 12,
+          "episodes": 13,
+          "rate": 0.9230769230769231,
+          "median_latency_s": 71.5,
+          "median_margin_to_22A_at_alarm": 3.8922000000000008
+        },
+        "current_while_off": {
+          "detected": 10,
+          "episodes": 10,
+          "rate": 1.0,
+          "median_latency_s": 6.0
+        },
+        "implausible_values": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        },
+        "dropout_stale": {
+          "detected": 9,
+          "episodes": 9,
+          "rate": 1.0,
+          "median_latency_s": 5.0
+        },
+        "over_limit": {
+          "detected": 12,
+          "episodes": 12,
+          "rate": 1.0,
+          "median_latency_s": 4.0
+        }
+      },
+      "window_recall": {
+        "current_fluctuation": 0.9580536912751678,
+        "voltage_sag_under_load": 0.8211382113821138,
+        "overcurrent_creep": 0.6364102564102564,
+        "current_while_off": 0.9669421487603306,
+        "implausible_values": 1.0,
+        "dropout_stale": 0.9761273209549072,
+        "over_limit": 0.9986979166666666
+      }
+    },
+    "ml_class_accuracy_on_detected": 0.9475699067909454
+  },
+  "tree": {
+    "nodes": 51,
+    "depth": 6
+  }
+}

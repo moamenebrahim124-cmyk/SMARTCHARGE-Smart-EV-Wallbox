@@ -1,0 +1,26 @@
+{
+  "_doc": [
+    "SmartCharge - Egyptian household profile (Run 4). FILLED BY THE USER.",
+    "Every null / placeholder value is treated as missing: the pipeline then uses a clearly labeled default ('DEFAULT - NOT USER DATA').",
+    "Never put invented numbers here. Bills: copy kWh and amount from your electricity bill or prepaid-meter app.",
+    "meter_type: one of 'prepaid', 'postpaid', 'coded'.",
+    "monthly_bills: one entry per billing month, e.g. {\"month\": \"2026-07\", \"kwh\": 412, \"amount_egp\": 690.5}.",
+    "meter_readings: optional periodic readings {\"date\": \"2026-10-01\", \"reading_kwh\": 15234.0} for month-to-date household kWh.",
+    "air_conditioners: one entry per unit, hp = horsepower on the label (1.5, 2.25, 3 ...), inverter true/false.",
+    "ev.usable_battery_kwh: from the car's specification. ev.charger_setting_a: the portable charger's manual setting."
+  ],
+  "city": "Cairo",
+  "latitude": 30.04,
+  "longitude": 31.24,
+  "meter_type": "postpaid",
+  "monthly_bills": [
+    { "month": "2026-07", "kwh": 352, "amount_egp": 462.0 }
+  ],
+  "meter_readings": [],
+  "customer_service_fee_egp": null,
+  "residents": null,
+  "air_conditioners": [],
+  "electric_water_heater": { "present": null, "kw": null },
+  "other_large_loads": [],
+  "ev": { "usable_battery_kwh": null, "charger_setting_a": null }
+}

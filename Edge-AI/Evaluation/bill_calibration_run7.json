@@ -1,0 +1,220 @@
+{
+  "version": "bill-calibration-1.0.0",
+  "created": "2026-10-28T18:03:02+00:00",
+  "seed": 20261027,
+  "label": "≈ Approx.",
+  "calibration": {
+    "bill_month": "2026-07",
+    "bill_kwh": 352.0,
+    "uncalibrated_model_kwh": 679.5,
+    "uncalibrated_parts": {
+      "month": "2026-07",
+      "kwh": 679.5,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 178.4,
+      "ac_kwh": 477.0,
+      "heater_kwh": 24.2,
+      "t_mean_c": 31.3
+    },
+    "scale_base_and_ac": 0.5002
+  },
+  "calibrated_july_model_kwh": 352.0,
+  "bill_check": {
+    "month": "2026-07",
+    "kwh": 352.0,
+    "energy_egp": 426.4,
+    "fixed_egp": 35.6,
+    "total_egp": 462.0,
+    "table": "PRE_AUG_2026",
+    "amount_on_bill_egp": 462.0,
+    "error_egp": 0.0
+  },
+  "fixed_monthly_charges_egp": 35.6,
+  "profile_labels": {
+    "latitude": "USER",
+    "longitude": "USER",
+    "city": "USER",
+    "residents": "≈ Approx.",
+    "meter_type": "USER",
+    "customer_service_fee_egp": "≈ Approx.",
+    "air_conditioners": "≈ Approx.",
+    "electric_water_heater": "≈ Approx.",
+    "ev.usable_battery_kwh": "≈ Approx.",
+    "ev.charger_setting_a": "≈ Approx."
+  },
+  "profile_values_used": {
+    "latitude": 30.04,
+    "longitude": 31.24,
+    "city": "Cairo",
+    "residents": 4,
+    "meter_type": "postpaid",
+    "customer_service_fee_egp": 0.0,
+    "air_conditioners": [
+      {
+        "hp": 1.5,
+        "inverter": false
+      },
+      {
+        "hp": 1.5,
+        "inverter": false
+      }
+    ],
+    "electric_water_heater": {
+      "present": true,
+      "kw": 1.5
+    },
+    "ev": {
+      "usable_battery_kwh": 40.0,
+      "charger_setting_a": 16
+    }
+  },
+  "assumptions": [
+    "base load 6 kWh/day for 4 residents, scaled linearly with residents",
+    "base shape = 0.5 x UCI quarter-hour median shape (France, 2006-2008) + 0.5 x Egyptian activity pattern",
+    "Egyptian pattern: evening peak 19:00-00:00 (x1.35-1.55), late nights, low 02:00-05:00",
+    "weekend = Friday and Saturday: morning shifted 1.5 h later, +8 % energy",
+    "Ramadan (Umm al-Qura month 9, +-1 day vs Egypt's announcement): daytime x0.7, iftar peak x1.7 for 90 min from the computed sunset, x1.35 until 01:30, suhoor x1.2 in the 75 min before the computed Fajr (19.5 deg)",
+    "AC: electrical input 0.93 kW per HP; demand = clip((T - 26 C) / 14 K, 0, 1); use probability by hour 0.25 (morning) / 0.6 (13-18) / 0.9 (19-02) / 0.75 (02-07) for the first unit, x0.6 for each further unit",
+    "non-inverter AC: compressor cycles at full power, 15 min period, duty 0.15 + 0.85 x demand, 1 s inrush x3 at each start (1 s datasets only)",
+    "inverter AC: continuous 0.75 x rated x (0.25 + 0.75 x demand)",
+    "water heater: daily energy 0.8 (T_mean >= 30 C) .. 3.2 kWh (T_mean <= 12 C) for 4 residents; 40 % drawn 06-09, 45 % 19-23, 15 % rest; thermostat cycles at rated kW",
+    "power factor: base 0.90, AC 0.85, heater 1.0; supply 220 V nominal for current conversion",
+    "weather: Open-Meteo ERA5 hourly 2 m temperature for the configured coordinates, local time Africa/Cairo (IANA tz)",
+    "one bill: a single scale factor for base load and AC (they cannot be separated with one month)",
+    "months with partial weather (archive lag): kWh = mean daily kWh x days in month"
+  ],
+  "weather": {
+    "source": "Open-Meteo archive (ERA5)",
+    "request": {
+      "kind": "archive",
+      "latitude": 30.04,
+      "longitude": 31.24,
+      "start_date": "2025-11-01",
+      "end_date": "2026-10-24"
+    },
+    "license": "Open-Meteo data: CC BY 4.0 (https://open-meteo.com/en/license); ERA5 reanalysis (Copernicus)"
+  },
+  "months": [
+    {
+      "month": "2025-11",
+      "kwh": 167.7,
+      "days_with_weather": 30,
+      "days_in_month": 30,
+      "base_kwh": 86.7,
+      "ac_kwh": 30.3,
+      "heater_kwh": 50.7,
+      "t_mean_c": 22.5
+    },
+    {
+      "month": "2025-12",
+      "kwh": 161.6,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 89.3,
+      "ac_kwh": 0.9,
+      "heater_kwh": 71.4,
+      "t_mean_c": 17.2
+    },
+    {
+      "month": "2026-01",
+      "kwh": 167.3,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 89.4,
+      "ac_kwh": 0.5,
+      "heater_kwh": 77.3,
+      "t_mean_c": 16.1
+    },
+    {
+      "month": "2026-02",
+      "kwh": 147.8,
+      "days_with_weather": 28,
+      "days_in_month": 28,
+      "base_kwh": 80.4,
+      "ac_kwh": 8.4,
+      "heater_kwh": 58.9,
+      "t_mean_c": 18.6
+    },
+    {
+      "month": "2026-03",
+      "kwh": 162.1,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 88.4,
+      "ac_kwh": 4.2,
+      "heater_kwh": 69.5,
+      "t_mean_c": 17.9
+    },
+    {
+      "month": "2026-04",
+      "kwh": 178.7,
+      "days_with_weather": 30,
+      "days_in_month": 30,
+      "base_kwh": 86.6,
+      "ac_kwh": 41.1,
+      "heater_kwh": 51.0,
+      "t_mean_c": 22.7
+    },
+    {
+      "month": "2026-05",
+      "kwh": 240.6,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 89.3,
+      "ac_kwh": 111.0,
+      "heater_kwh": 40.2,
+      "t_mean_c": 26.0
+    },
+    {
+      "month": "2026-06",
+      "kwh": 293.1,
+      "days_with_weather": 30,
+      "days_in_month": 30,
+      "base_kwh": 86.4,
+      "ac_kwh": 181.3,
+      "heater_kwh": 25.4,
+      "t_mean_c": 30.0
+    },
+    {
+      "month": "2026-07",
+      "kwh": 352.0,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 89.2,
+      "ac_kwh": 238.6,
+      "heater_kwh": 24.2,
+      "t_mean_c": 31.3
+    },
+    {
+      "month": "2026-08",
+      "kwh": 358.1,
+      "days_with_weather": 31,
+      "days_in_month": 31,
+      "base_kwh": 89.1,
+      "ac_kwh": 244.6,
+      "heater_kwh": 24.4,
+      "t_mean_c": 31.4
+    },
+    {
+      "month": "2026-09",
+      "kwh": 270.0,
+      "days_with_weather": 30,
+      "days_in_month": 30,
+      "base_kwh": 86.4,
+      "ac_kwh": 155.2,
+      "heater_kwh": 28.5,
+      "t_mean_c": 28.9
+    },
+    {
+      "month": "2026-10",
+      "kwh": 192.0,
+      "days_with_weather": 24,
+      "days_in_month": 31,
+      "base_kwh": 89.1,
+      "ac_kwh": 56.1,
+      "heater_kwh": 46.9,
+      "t_mean_c": 24.4
+    }
+  ]
+}
