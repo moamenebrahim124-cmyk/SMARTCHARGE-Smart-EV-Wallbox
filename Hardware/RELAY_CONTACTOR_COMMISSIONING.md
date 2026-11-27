@@ -1,7 +1,7 @@
 # Relay → contactor-coil commissioning (firmware 1.7.0)
 
 Step-by-step bench/mains tests with expected results and blank "Actual" columns:
-**`HARDWARE_TEST_PROCEDURE.md`**. This file is the sign-off checklist that gates the
+**`HARDWARE_TEST_PROCEDURE.md`**. First vehicle charge: **`FIRST_CHARGE_PROCEDURE.md`** (only after this checklist is signed). This file is the sign-off checklist that gates the
 commissioned build.
 
 Current hardware (owner-confirmed 2026-11-26): SCT-013-100 on the EV line (GPIO34), **ZMPT101B on
@@ -93,7 +93,7 @@ Work only after the safe isolation procedure (`Delivery/08_Wiring_and_Safety.md`
 | H2 | Contactor main-pole rating | nameplate | AC-1 ≥ 25 A at 230 V (C25 MCB) | | |
 | H3 | Relay module contact rating vs coil inrush | module datasheet + coil inrush (≈ 5–10× holding VA for AC coils) | relay contact rating ≥ coil inrush current at 230 V AC | | |
 | H4 | Relay contacts are in series with the **coil only** | continuity, mains OFF | relay COM/NO open ⇒ coil circuit open; no main-pole conductor passes through the relay | | |
-| H5 | Coil circuit protected | inspection | coil supply taken after MCB + RCCB (+ VA-Protector), fused or within MCB coverage | | |
+| H5 | Coil circuit protected | inspection | coil supply taken after MCB + RCCB (+ VA-Protector) and fused (H18) | | |
 | H6 | Main conductors | inspection / gauge | ≥ 25 A rated (e.g. ≥ 4 mm² Cu) through MCB → RCCB → contactor → outlet | | |
 | H7 | GPIO12 at reset | scope or meter on GPIO12 during 5× EN + 2× power cycle | LOW throughout, relay never clicks (done Oct 2026 without coil — repeat with coil wired) | | |
 | H8 | Driver levels | meter: GPIO12 HIGH → BC547 collector ≈ 0 V; GPIO12 LOW → relay IN ≈ 5 V | relay ON only when GPIO12 HIGH | | |
@@ -106,6 +106,15 @@ Work only after the safe isolation procedure (`Delivery/08_Wiring_and_Safety.md`
 | H15 | Current calibration with a known resistive load | `cal i1 ref <A>` with clamp meter | within ±5 % (`hw.currentCal = REFERENCE`) | | |
 | H16 | Welded-contactor idle check | 5 min, mains on, coil OFF, no load | no `CONTACTOR_WELDED` | | |
 | H17 | Full charge test with the Mode-2 charger | commissioned build, vehicle connected, supervised | start by card only; current ≤ charger setting; STOP by card and app; grid loss stops | | |
+| H18 | Coil fuse | inspection | **T 2 A** fuse (slow-blow, for the AC coil inrush) in the coil supply line, after MCB + RCCB | | |
+| H19 | HLK 230 V → 5 V module fuse | inspection | **T 1 A** fuse on the HLK-PM module's 230 V input | | |
+| H20 | E-stop in series with the coil line | inspection + test (C8): press while the contactor is ON | latching NC mushroom E-stop in series with the coil supply (after the relay contacts); pressing drops the contactor **independently of the ESP32**; reset needs a deliberate twist/pull | | |
+| H21 | Earth continuity | low-ohm tester, mains OFF + isolated | PE continuous supply → outlet earth contact → metal enclosure / DIN rail; ≤ 0.5 Ω (or the local wiring-rules limit) | | |
+| H22 | Terminal tightness | torque screwdriver | every power terminal (MCB, RCCB, VA-Protector, contactor, outlet, PE) tightened to the device's rated torque; re-checked after the 30-min soak (H26) | | |
+| H23 | RCCB Type A + test button | marking + test button with mains ON | device marked **Type A** (current A60L: type not yet recorded from the photo); test button trips it | | |
+| H24 | MCB rating | marking | **C25** (bticino FA811C25) — matches ≥ 25 A conductors (H6) | | |
+| H25 | VA-Protector settings | its display/menu | **OC 22 A**, OV 250 V, UV 190 V (firmware UV pause 195 V stays above 190 V) | | |
+| H26 | 30-min resistive-load soak | `python firmware/tools/soak_logger.py --minutes 30` with a 2 kW heater (≈ 9 A), DEMO or commissioned build | `summary.md` verdict PASS (no faults, no invalid samples), kWh ≈ P × 0.5 h ± 5 %, contactor / terminals / cable only warm to the touch (record °C if an IR thermometer is available) | | |
 
 Sign-off (qualified person): ____________________ Date: __________
 

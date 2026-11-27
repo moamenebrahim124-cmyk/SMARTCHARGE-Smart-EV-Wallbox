@@ -39,10 +39,11 @@ Flash the default build (`build_20261126/fc`, relay hardware-disabled).
 | A3 | Press EN 5×, unplug/replug USB 2× | every boot: GPIO12 0 V, no click, boot completes | | |
 | A4 | Mains OFF: `status` on serial; app → Charger tab | voltage `NO_AC` (0 V), state `GRID_OFF`, grid "Lost"; current `OK`/`NO_LOAD`; `hw.relay = DISABLED`, `hw.relayOutput = OFF`, `relayBlock = HW_DISABLED`, `hw.voltageSensor = ZMPT101B` | | |
 | A4b | Mains OFF: tap card + START | START rejected `GRID_UNAVAILABLE` | | |
-| A4c [MAINS] | Mains ON (box closed) | `GRID_RESTORED` event; state `IDLE`; voltage ≈ 222–235 V (±1 % of a meter at the socket); 50 Hz | | |
+| A4c [MAINS] | Mains ON (box closed); multimeter L–N at a socket on the same circuit; `python firmware/tools/zmpt_check.py --dmm <V>` | `GRID_RESTORED` event; state `IDLE`; 50 Hz; script `PASS` (wallbox within ±1 % of the multimeter) | | |
 | A5 [MAINS] | Tap an authorized card, press START in the app | state `CHARGING`, `relay=logicON`, **GPIO12 stays 0 V**, no click (`coil out=OFF block=HW_DISABLED`) | | |
 | A6 [MAINS] | STOP, then START again within 30 s (new card tap) | START rejected `MIN_SWITCH_INTERVAL`; app: "switched off less than 30 s ago"; works after 30 s | | |
 | A7 | Disconnect the SCT-013 plug while idle | after ≈ 2 s current channel invalid → `CURRENT_SENSOR` fault; START blocked; reconnect → fault clears | | |
+| A8 | Mains OFF, CT unloaded: `python firmware/tools/noise_capture.py --note "laptop on battery"` | `PASS`: CT pin noise ≤ 4 mV RMS (≈ 0.4 A); voltage floor ≪ 100 V. Results in `test_results/noise_<date>/` | | |
 
 ## B. Relay driver only [MAINS] (box closed, coil circuit disconnected) — DEMO build
 
@@ -71,6 +72,11 @@ inrush, snubber, conductor size). Nothing plugged into the outlet. Close the box
 
 | # | Step | Expected | Actual | Pass/Fail |
 |---|---|---|---|---|
+| C0a | **Mains OFF + isolated.** Fuses: T 2 A in the coil line, T 1 A on the HLK module input | both fitted, correct rating (checklist H18, H19) | | |
+| C0b | E-stop wiring (mains OFF) | latching NC E-stop in series with the coil line; continuity through it when released, open when pressed (H20) | | |
+| C0c | Earth continuity (mains OFF) | supply PE → outlet earth → enclosure ≤ 0.5 Ω (H21) | | |
+| C0d | Terminal torque (mains OFF) | every power terminal at rated torque (H22) | | |
+| C0e | Devices | MCB **C25**, RCCB marked **Type A**, VA-Protector OC **22 A** / OV 250 V / UV 190 V (H23–H25) | | |
 | C1 | Mains on, idle 2 min | contactor open; outlet L–N 0 V (measure at a test socket/adaptor); no `CONTACTOR_WELDED` | | |
 | C2 | Card + START (after 30 s from boot) | contactor pulls in audibly; outlet L–N ≈ mains voltage (meter) | | |
 | C3 | Card tap | contactor drops out < 1 s; outlet 0 V | | |
@@ -78,15 +84,18 @@ inrush, snubber, conductor size). Nothing plugged into the outlet. Close the box
 | C5 | START, then RCCB OFF for 10 s, then ON (mains interruption). Note whether the ESP32 is on USB/backup (stays powered) or fed from the same mains (reboots) | contactor drops at once (coil unpowered). ESP32 powered: `GRID_LOST` ≤ 1 s, session `GRID_LOSS`, state `GRID_OFF`, coil logic OFF. Mains back: `GRID_RESTORED`, `IDLE`, **contactor stays open** — no automatic re-energizing; a new card tap + START is needed (and the 30 s min OFF applies). ESP32 rebooted: boots with the coil OFF, START refused for 30 s | | |
 | C6 | Repeat C2/C3 ten times, 30 s apart | every cycle switches cleanly; ESP32 never resets; no contact chatter | | |
 | C7 | Try START→STOP→START faster than 30 s | second START refused `MIN_SWITCH_INTERVAL`; contactor never cycles faster than 30 s | | |
+| C8 | START (contactor ON), press the **E-stop** | contactor drops at once (independent of the ESP32). Serial: coil logic still ON, current → 0 → session `COMPLETED` after 20 s (no-load rule). Release E-stop: the contactor pulls in again **only if the session is still running** — so release it only after the session has ended or after a card-tap STOP | | |
+| C9 | RCCB test button (mains ON, coil OFF) | RCCB trips; wallbox `GRID_LOST` → `GRID_OFF`; reset RCCB → `GRID_RESTORED`, no auto-start | | |
 
 ## D. Current calibration with a known resistive load [MAINS] — DEMO build
 
 | # | Step | Expected | Actual | Pass/Fail |
 |---|---|---|---|---|
-| D1 | Plug the resistive load into the outlet; START | clamp meter and app current agree within ± 5 % after `cal i1 ref <clamp A>` | | |
+| D1 | Plug the resistive load into the outlet; START; clamp meter on the outlet phase; `python firmware/tools/cal_current.py` | script `PASS` (within ± 5 % after the guarded `cal i1 ref <clamp A>`) | | |
 | D2 | `status` / app | `hw.currentCal = REFERENCE`; power ≈ V × I for a resistive load (PF ≈ 1.0); energy counts up | | |
 | D3 | Remove the load while ON | current → NO_LOAD; after 20 s the session completes (`COMPLETED`) | | |
 | D4 | Stop, coil OFF, load still plugged in, 5 min | current 0 A; no `CONTACTOR_WELDED` | | |
+| D5 | 30-min resistive-load soak: load on, START, `python firmware/tools/soak_logger.py --minutes 30 --note "2 kW heater"` | `summary.md` PASS: no faults, no invalid samples, V within 207–253 V, I steady (± 3 %), kWh ≈ P × 0.5 h; after STOP feel/IR-check contactor, terminals, plug (only warm); re-check terminal torque (H22) | | |
 
 ## E. Load management (only once a house CT is fitted)
 

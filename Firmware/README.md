@@ -7,7 +7,8 @@ Firmware for the ESP32 wallbox controller.
 | RFID | **real MFRC522 on SPI** (default, see `docs/RFID_MFRC522.md`), or simulated (`RFID_BACKEND=0`, CI only) |
 | Measurement | **real ADC1** (default, `METER_BACKEND=1`): ZMPT101B voltage on GPIO35 (calibrated, `VOLTAGE_SENSOR_INSTALLED=1` default) + SCT-013-100 EV current on GPIO34. `-DVOLTAGE_SENSOR_INSTALLED=0` is for bench boards without a ZMPT: voltage, grid, power, energy then reported unavailable (null), never estimated. Simulated plant model with `METER_BACKEND=0` (CI only) |
 | Contactor anti-chatter | min OFF 30 s (START/RESUME rejected `MIN_SWITCH_INTERVAL`, also after reset), min ON 30 s for load-management pauses; protective OFFs never delayed (`src/core/SwitchTiming.h`) |
-| House load management | implemented with hysteresis (`src/core/LoadManager.h`); **inactive** until a house CT is fitted (`HOUSE_CT_INSTALLED=1`, GPIO36) |
+| House load management | implemented with hysteresis (`src/core/LoadManager.h`); **inactive** until a house CT is fitted (`HOUSE_CT_INSTALLED=1`, GPIO36) — see `docs/HOUSE_CT.md` |
+| CT noise handling | optional `CT_NOISE_FILTER=1` (default 0): whole-cycle RMS, boot auto-zero, quadrature noise subtraction, BELOW_NOISE_FLOOR deadband (`src/metering/CtNoiseFloor.h`) |
 | Relay → contactor coil (GPIO12) | implemented: RelayLogic + CoilInterlock (`src/core/`), driven only by `src/hal/RelayController.h`. **Hardware-disabled by default** (`RELAY_HW_DISABLED=1`, GPIO12 held LOW). Relay-live profiles: `DEMO_MODE=1` (approved demo, 60 s) and `MAINS_COMMISSIONED=1` (needs the signed checklist in `docs/RELAY_CONTACTOR_COMMISSIONING.md`). |
 | Contactor feedback | no auxiliary contact: SIMULATED (default build) or INFERRED from the coil output (relay-live builds); welded contacts detected from current-while-open |
 
@@ -17,6 +18,10 @@ Wi-Fi, protocol v1, WebSocket/HTTP, cloud link, the state machine and supervisio
 - Version: `1.7.0` (`FW_VERSION` in `src/config.h`), protocol v1 (see `../smartcharge/docs/ESP32_PROTOCOL.md`)
 - Relay / contactor commissioning and build profiles: **`docs/RELAY_CONTACTOR_COMMISSIONING.md`**
 - Hardware test procedure (expected vs. actual, for you to fill in): **`docs/HARDWARE_TEST_PROCEDURE.md`**
+- First vehicle charge (10 A → 13 A → 16 A → 20 A): **`docs/FIRST_CHARGE_PROCEDURE.md`**
+- Bench tools (`tools/`, never flash or switch the relay): `noise_capture.py` (PASS ≤ 4 mV), `cal_current.py`
+  (clamp meter, `--channel i2` for the house CT), `zmpt_check.py` (multimeter, ±1 %), `soak_logger.py` (30-min CSV + summary);
+  parser tests: `cd tools && python -m pytest -q tests`
 - Host tests: `cd test && bash run_all.sh` (no ESP32 needed)
 
 ## Layout
