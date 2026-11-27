@@ -109,7 +109,7 @@ class _Body extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            AnimatedNumber(value: s.energyWh / 1000, format: (v) => v.toStringAsFixed(2), style: AppType.heroValue(p).copyWith(fontSize: 52)),
+            AnimatedNumber(value: s.energyWh / 1000, format: (v) => s.energyMeasured ? v.toStringAsFixed(2) : '—', style: AppType.heroValue(p).copyWith(fontSize: 52)),
             const SizedBox(width: 6),
             Text('kWh', style: AppType.unit(p).copyWith(fontSize: 16)),
           ],
@@ -139,7 +139,7 @@ class _Body extends StatelessWidget {
         AppCard(
           child: StatGrid(items: [
             StatItem(label: 'Duration', value: Fmt.clock(s.duration())),
-            StatItem(label: context.trs('Energy'), value: (s.energyWh / 1000).toStringAsFixed(2), unit: 'kWh'),
+            StatItem(label: context.trs('Energy'), value: s.energyMeasured ? (s.energyWh / 1000).toStringAsFixed(2) : '—', unit: 'kWh'),
             StatItem(label: context.trs('Average power'), value: (s.averagePowerW / 1000).toStringAsFixed(2), unit: 'kW'),
             StatItem(label: context.trs('Peak power'), value: (s.peakPowerW / 1000).toStringAsFixed(2), unit: 'kW'),
           ]),

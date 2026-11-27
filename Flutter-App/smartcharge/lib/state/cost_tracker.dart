@@ -156,7 +156,7 @@ class CostTracker extends ChangeNotifier {
 
   void _onSession() {
     final s = wallbox.activeSession.value;
-    if (s != null) {
+    if (s != null && s.energyMeasured) {  // unmeasured energy is never billed as 0 kWh
       _ledger.ensurePeriod(_period.start);
       _ledger.recordSession(s.sessionId, s.energyWh, now: _clock());
     }
@@ -178,7 +178,7 @@ class CostTracker extends ChangeNotifier {
     _ledger.ensurePeriod(p);
     final added = _ledger.reconcile([
       for (final s in list)
-        if (!s.isActive) (id: s.sessionId, energyWh: s.energyWh, end: s.endTime),
+        if (!s.isActive && s.energyMeasured) (id: s.sessionId, energyWh: s.energyWh, end: s.endTime),
     ], p);
     if (added > 0) _refresh();
   }
@@ -231,7 +231,7 @@ class CostTracker extends ChangeNotifier {
     final m = wallbox.measurements.value;
     final live = wallbox.isLive && wallbox.chargingStatus == ChargingStatus.charging ? m?.power : null;
     final session = wallbox.activeSession.value;
-    final sKwh = session == null ? null : session.energyWh / 1000;
+    final sKwh = session == null || !session.energyMeasured ? null : session.energyWh / 1000;
     final sCost = sKwh == null ? null : t.energyCharge(tot) - t.energyCharge((tot - sKwh).clamp(0, double.infinity));
 
     return CostSnapshot(

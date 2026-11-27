@@ -28,7 +28,7 @@ class SessionStrip extends StatelessWidget {
         final s = active ?? (showLast ? last : null);
         if (s == null) return _Empty(last: last);
         final p = context.palette;
-        final e = Fmt.energy(s.energyWh);
+        final e = Fmt.energy(s.energyMeasured ? s.energyWh : null);
         return AppCard(
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => SessionDetailScreen(sessionId: s.sessionId, initial: s),
@@ -55,7 +55,7 @@ class SessionStrip extends StatelessWidget {
                           children: [
                             AnimatedNumber(
                               value: s.energyWh / 1000,
-                              format: (v) => v.toStringAsFixed(2),
+                              format: (v) => s.energyMeasured ? v.toStringAsFixed(2) : '—',
                               style: AppType.valueLarge(p).copyWith(fontSize: 34),
                             ),
                             const SizedBox(width: 4),
@@ -129,7 +129,7 @@ class _Empty extends StatelessWidget {
                 Text(
                   last == null
                       ? context.trs('Session energy appears here while charging.')
-                      : 'Last session: ${Fmt.kwh(last!.energyWh)} · ${Fmt.relativeDay(last!.startTime)}',
+                      : 'Last session: ${last!.energyMeasured ? Fmt.kwh(last!.energyWh) : 'energy not measured'} · ${Fmt.relativeDay(last!.startTime)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

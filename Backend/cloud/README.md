@@ -19,6 +19,21 @@ Requires migration `migrations/002_mission_control.sql`, a **bundled** deploy (d
 and the server-side secret `GEMINI_API_KEY`. Real-model check (opt-in): `npm run test:gemini-live`.
 Env: see `.env.example`.
 
+### AI is advisory only (2026-11-26)
+- Keys are read only from the function environment (`GEMINI_API_KEY`, or `ANTHROPIC_API_KEY` with
+  `AGENT_PROVIDER=anthropic`). No key → the agent answers `AI_UNAVAILABLE`; missions, Digital Twin and
+  diagnosis keep working. Keys never reach the app, the ESP32, responses or the audit log.
+- The agent can propose **STOP / PAUSE only** (user approval in the app, backend checks, then the ESP32
+  checks again). START needs an RFID tap at the wallbox; RESUME is a direct user action in the app.
+  `proposeAction` refuses both (`START_REQUIRES_LOCAL_RFID`, `RESUME_REQUIRES_USER`) and the firmware
+  (≥ 1.7.0) refuses any `ai-`-prefixed command other than STOP/PAUSE (`firmware/.../core/CommandOrigin.h`).
+- Every agent reply carries `evidence` — one item per data source the tools actually used, with provenance
+  `REAL` (measured, calibrated) · `UNVERIFIED` (measured, CT not calibrated) · `SIMULATED` (Digital Twin /
+  simulated meter) · `USER_ENTERED` · `ESTIMATE` · `UNKNOWN` (offline/stale) — built by `lib/agent/evidence.js`,
+  never parsed from the model's text. Battery-% claims the user did not state are flagged (`claimGuard`)
+  and a correction is appended: the wallbox has no vehicle link and cannot know the car's SoC.
+- Tests: `test/ai_safety.test.js` (mock model; no network).
+
 ## Redeploy
 1. `npm test` (pg-mem; 48 tests, mocks only).
 2. Zip `package.json` (`{"type":"module"}`), `index.mjs`, `lib/core.js`, `lib/neonhttp.js`, `lib/router.js`.

@@ -37,7 +37,7 @@ class SessionsScreen extends StatelessWidget {
           final now = DateTime.now();
           final weekStart = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
           final week = sessions.where((s) => s.startTime.isAfter(weekStart)).toList();
-          final weekWh = week.fold<double>(0, (a, s) => a + s.energyWh);
+          final weekWh = week.where((s) => s.energyMeasured).fold<double>(0, (a, s) => a + s.energyWh);
           final weekTime = week.fold<Duration>(Duration.zero, (a, s) => a + s.duration());
           final maxWh = sessions.isEmpty ? 1.0 : sessions.map((s) => s.energyWh).reduce(math.max);
 
@@ -179,7 +179,7 @@ class _ActiveSessionCard extends StatelessWidget {
                   children: [
                     AnimatedNumber(
                       value: session.energyWh / 1000,
-                      format: (v) => v.toStringAsFixed(2),
+                      format: (v) => session.energyMeasured ? v.toStringAsFixed(2) : '—',
                       style: AppType.valueLarge(p),
                     ),
                     const SizedBox(width: 4),

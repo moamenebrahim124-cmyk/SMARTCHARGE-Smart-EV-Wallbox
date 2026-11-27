@@ -77,7 +77,7 @@ class _OverallHealth extends StatelessWidget {
     final (title, body, tone, icon) = !c.isLive
         ? ('No live data', 'Diagnostics resume when the wallbox reconnects.', Tone.neutral, Icons.wifi_off_rounded)
         : !c.status.gridAvailable
-            ? ('Grid power lost', 'Electronics running on backup. EV charging unavailable.', Tone.warning, Icons.power_off_rounded)
+            ? (context.trs('No AC'), context.trs('No mains voltage at the wallbox. EV charging unavailable.'), Tone.warning, Icons.power_off_rounded)
             : c.faults.isNotEmpty
                 ? ('Attention required', '${c.faults.length} active ${c.faults.length == 1 ? 'fault' : 'faults'} reported by the wallbox.', Tone.critical, Icons.error_outline_rounded)
                 : (context.trs('All systems nominal'), context.trs('Every subsystem reports normal operation.'), Tone.positive, Icons.verified_outlined);
@@ -145,12 +145,13 @@ class _DiagnosticsGrid extends StatelessWidget {
         SensorStatus.ok => on('OK'),
         SensorStatus.invalid => warn('INVALID'),
         SensorStatus.error => bad(ch == null ? 'ERROR' : 'ERROR · ${ch.state.wire}'),
+        SensorStatus.notInstalled => (value: 'NOT INSTALLED', tone: Tone.neutral, shape: IndicatorShape.hollow),
         SensorStatus.unknown => unknown,
       };
     }
 
     final items = <_Diag>[
-      d(context.trs('Grid'), Icons.electrical_services_rounded, !live ? unknown : s.gridAvailable ? on(context.trs('ONLINE')) : warn('OFFLINE')),
+      d(context.trs('Grid'), Icons.electrical_services_rounded, !live ? unknown : !s.gridMeasured ? unknown : s.gridAvailable ? on(context.trs('ONLINE')) : warn(context.trs('NO AC'))),
       d('Wallbox', Icons.ev_station_rounded, live ? on(context.trs('ONLINE')) : idle('OFFLINE')),
       d(context.trs('Contactor'), Icons.toggle_on_outlined, !live
           ? unknown

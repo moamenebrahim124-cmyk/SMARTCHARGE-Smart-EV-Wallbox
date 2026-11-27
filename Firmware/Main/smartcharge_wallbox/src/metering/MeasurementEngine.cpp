@@ -109,7 +109,11 @@ void MeasurementEngine::run() {
       despike(gI, cfg::kWindowSamples);
       if (hs_) despike(gH, cfg::kWindowSamples);
     }
-    const auto r = PowerCalculator::compute(gV, gI, gT, cfg::kWindowSamples);
+    // CT_NOISE_FILTER: RMS / power over the largest whole number of mains periods.
+    const int nCalc = (CT_NOISE_FILTER && real) ? ctnf::wholeCycleCount(gT, cfg::kWindowSamples, lastFreqHz_)
+                                                : (int)cfg::kWindowSamples;
+    const auto r = PowerCalculator::compute(gV, gI, gT, nCalc);
+    if (r.freqHz >= 45.0f && r.freqHz <= 55.0f) lastFreqHz_ = r.freqHz;
 
     // Per-channel validity (metering/ChannelValidity.h). A fault in one
     // channel never hides the other; nothing invalid is turned into a value.
@@ -118,7 +122,15 @@ void MeasurementEngine::run() {
     const bool hasVp = vs_.pinStats(vp), hasIp = cs_.pinStats(ip);
     const float vMean = hasVp ? vp.meanMv : (L.midLowMv + L.midHighMv) / 2;
     const float iMean = hasIp ? ip.meanMv : (L.midLowMv + L.midHighMv) / 2;
-    chv::State vSt = chv::classifyVoltage(vs_.rawStatus(), vMean, r.vrms, r.freqHz, noAcV_, L);
+    // No voltage sensor fitted (VOLTAGE_MEASURED=0): the channel is NOT_INSTALLED —
+    // never NO_AC (that would claim a measured "no supply"), never a fault.
+    // Mains presence (fw 1.7.1): >= 150 V AND >= 7 valid 50 Hz zero crossings AND a
+    // sine-like crest factor. Otherwise NO_AC (0 V): noise x calibration factor is
+    // never reported as a voltage (bench 2026-11-28: 82-123 V of adapter noise, no mains).
+    chv::MainsReason mainsWhy = chv::MainsReason::BelowThreshold;
+    chv::State vSt = VOLTAGE_MEASURED ? chv::classifyVoltageMains(vs_.rawStatus(), vMean, r.vrms, r.vpeak, r.freqHz,
+                                                                  r.zeroCrossings, noAcV_, L, &mainsWhy, r.rawZeroCrossings)
+                                      : chv::State::NotInstalled;
     chv::State iSt = chv::classifyCurrentRaw(cs_.rawStatus(), iMean, L);
 
     Measurement m;
@@ -130,19 +142,44 @@ void MeasurementEngine::run() {
       m.frequencyHz = m.gridPresent ? r.freqHz : NAN;
     } else if (vSt == chv::State::NoAc) {
       m.gridPresent = false;
-      m.voltageV = 0.0f;  // labelled NO_AC: below the no-AC threshold, not a measured voltage
+      m.voltageV = 0.0f;  // NO_AC: not mains -> 0 V, never the scaled noise value
+      m.frequencyHz = NAN;
+      m.vNoiseEquivalentV = r.vrms;  // diagnostic only (pin noise x factor), never shown as a voltage
     }
+    m.mainsReason = static_cast<uint8_t>(mainsWhy);
     float watts = r.activeW;
     if (chv::valid(iSt)) {
       float irms = r.irms;
+#if CT_NOISE_FILTER
+      if (real) {
+        // Boot auto-zero (coil OFF: >= 30 s minimum OFF time after any reset).
+        zero_.add(iMean, r.irms);
+        m.ctBiasDrift = zero_.biasDrift(iMean);
+        const ctnf::Corrected c = ctnf::correct(irms, zero_.noiseA(), iCutoffA_);
+        irms = c.a;
+        carFilter_.apply(irms, watts, ctnf::deadbandA(zero_.noiseA(), iCutoffA_));
+        if (!(irms > 0.0f)) watts = 0.0f;
+      } else if (irms < 0.08f) {
+        irms = 0.0f;
+      }
+#else
       if (real) carFilter_.apply(irms, watts, iCutoffA_);
       else if (irms < 0.08f) irms = 0.0f;  // simulated CT noise floor
+#endif
       m.currentA = irms;
       iSt = chv::finishCurrent(iSt, irms);
+#if CT_NOISE_FILTER
+      if (real && iSt == chv::State::NoLoad) {
+        iSt = chv::State::BelowNoiseFloor;  // 0 A used internally, never shown as measured
+        m.currentBelowNoiseFloor = true;
+      }
+#endif
     } else {
       carFilter_.reset();
     }
     m.currentValid = chv::valid(iSt);
+    m.voltageInstalled = VOLTAGE_MEASURED;
+    m.supervisionValid = m.currentValid && (m.voltageValid || !VOLTAGE_MEASURED);
     m.voltageState = static_cast<uint8_t>(vSt);
     m.currentState = static_cast<uint8_t>(iSt);
 
@@ -151,12 +188,12 @@ void MeasurementEngine::run() {
     m.windowValid = d.powerValid;
     if (d.powerValid) {
       const bool load = m.currentA > 0.0f && m.gridPresent;
-      m.powerW = load ? fmaxf(0.0f, watts) : 0.0f;
+      m.powerW = chv::windowPowerW(vSt, iSt, m.currentA, watts);  // 0 W without mains (fw 1.7.1)
       m.powerFactor = load && r.apparentVA > 1.0f ? r.pf : NAN;
     }
     if (d.anyInvalid) {
       int n = 0;
-      if (!m.voltageValid) n += snprintf(m.invalidReason + n, sizeof(m.invalidReason) - n, "V %s", chv::wire(vSt));
+      if (!m.voltageValid && VOLTAGE_MEASURED) n += snprintf(m.invalidReason + n, sizeof(m.invalidReason) - n, "V %s", chv::wire(vSt));
       if (!m.currentValid && n < (int)sizeof(m.invalidReason))
         snprintf(m.invalidReason + n, sizeof(m.invalidReason) - n, "%sI_car %s", n ? "; " : "", chv::wire(iSt));
     }
@@ -164,12 +201,12 @@ void MeasurementEngine::run() {
     if (real) {
       // Debounced per channel: kSensorFaultWindows invalid windows raise the
       // channel fault, as many valid windows clear it (F6: now reachable).
-      vDeb_.update(m.voltageValid, cfg::kSensorFaultWindows);
+      vDeb_.update(m.voltageValid || !VOLTAGE_MEASURED, cfg::kSensorFaultWindows);
       iDeb_.update(m.currentValid, cfg::kSensorFaultWindows);
       m.voltageFault = vDeb_.fault;
       m.currentFault = iDeb_.fault;
       m.sensorFault = m.voltageFault || m.currentFault;
-      if (d.anyInvalid) {
+      if (!m.supervisionValid) {
         invalidWindows_++;
         houseFilter_.reset();
       }
@@ -177,7 +214,7 @@ void MeasurementEngine::run() {
       m.voltageFault = !m.voltageValid;  // simulated sensor failure: immediate (unchanged)
       m.currentFault = !m.currentValid;
     }
-    if (hs_ && m.voltageValid) {
+    if (hs_ && (m.voltageValid || !VOLTAGE_MEASURED)) {  // house current needs no voltage; house power does
       m.houseCurrentValid = hs_->healthy();
       if (m.houseCurrentValid) {
         const auto rh = PowerCalculator::compute(gV, gH, gT, cfg::kWindowSamples);

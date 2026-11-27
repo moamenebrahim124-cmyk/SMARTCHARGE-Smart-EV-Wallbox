@@ -20,6 +20,7 @@ struct UiModel {
   bool relayOn = false;  // relay logic state (GPIO12 energized unless relayHwDisabled)
   bool relayHwDisabled = false;  // RELAY_HW_DISABLED build: GPIO12 held LOW always
   float voltageV = NAN;  // NAN = sensor unavailable
+  bool noAc = false;      // voltage channel valid but no mains (fw 1.7.1): shown as "No AC", never a value
   float currentA = NAN;
   float powerW = NAN;
   float houseA = NAN;        // house total current (NAN = unavailable)

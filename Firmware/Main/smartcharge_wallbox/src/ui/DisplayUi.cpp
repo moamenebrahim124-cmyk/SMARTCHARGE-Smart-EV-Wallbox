@@ -313,7 +313,7 @@ void DisplayUi::draw(Screen s, const UiModel& m) {
       break;
     case Screen::NoGrid:
       badge(Badge::Warn, kAmber);
-      drawFit("Grid unavailable", 160, kAmber, big, mid);
+      drawFit("No AC - no mains", 160, kAmber, big, mid);
       drawFit("Cards are ignored", 196, kGrey, small, &fonts::FreeSans9pt7b);
       break;
     case Screen::Pair: {
@@ -349,7 +349,7 @@ void DisplayUi::drawMeterStrip(const UiModel& m) {
   if (m.demoMode) return drawDemoStrip(m);
   char line[40], line2[40], both[80];
   char v[12], i[12], h[16];
-  if (isnan(m.voltageV)) strcpy(v, "V --"); else snprintf(v, sizeof(v), "%.0f V", m.voltageV);
+  if (m.noAc) strcpy(v, "No AC"); else if (isnan(m.voltageV)) strcpy(v, "V --"); else snprintf(v, sizeof(v), "%.0f V", m.voltageV);
   if (isnan(m.currentA)) strcpy(i, "I --"); else snprintf(i, sizeof(i), "%.1f A", m.currentA);
   snprintf(line, sizeof(line), "%s   %s", v, i);
   if (isnan(m.houseA)) strcpy(h, "--"); else snprintf(h, sizeof(h), "%.1f A", m.houseA);
@@ -372,7 +372,7 @@ void DisplayUi::drawMeterStrip(const UiModel& m) {
 void DisplayUi::drawDemoStrip(const UiModel& m) {
   char l1[40], l2[48], all[120];
   char v[10], f[10], i[12];
-  if (isnan(m.voltageV)) strcpy(v, "-- V"); else snprintf(v, sizeof(v), "%.0fV", m.voltageV);
+  if (m.noAc) strcpy(v, "No AC"); else if (isnan(m.voltageV)) strcpy(v, "-- V"); else snprintf(v, sizeof(v), "%.0fV", m.voltageV);
   if (isnan(m.frequencyHz)) strcpy(f, "-- Hz"); else snprintf(f, sizeof(f), "%.1fHz", m.frequencyHz);
   if (isnan(m.currentA)) strcpy(i, "-- A"); else snprintf(i, sizeof(i), "%.1fA%s", m.currentA, m.currentCalibrated ? "" : "*");
   snprintf(l1, sizeof(l1), "%s  %s  %s", v, f, i);

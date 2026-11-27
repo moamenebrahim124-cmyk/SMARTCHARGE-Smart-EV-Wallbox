@@ -103,7 +103,7 @@ inline const char* wire(Severity s) {
 }
 
 // Command rejection reasons (app: CommandRejection).
-enum class Reject : uint8_t { None, NotAuthorized, GridUnavailable, SensorFault, ActiveFault, InvalidState, Busy, Unsupported, BadRequest, StaleAuthorization, Duplicate, HouseLoadHigh, HouseCtUnavailable, Undervoltage, Offline };
+enum class Reject : uint8_t { None, NotAuthorized, GridUnavailable, SensorFault, ActiveFault, InvalidState, Busy, Unsupported, BadRequest, StaleAuthorization, Duplicate, HouseLoadHigh, HouseCtUnavailable, Undervoltage, Offline, MinSwitchInterval };
 inline const char* wire(Reject r) {
   switch (r) {
     case Reject::None: return "";
@@ -121,6 +121,7 @@ inline const char* wire(Reject r) {
     case Reject::HouseCtUnavailable: return "HOUSE_CT_UNAVAILABLE";
     case Reject::Undervoltage: return "UNDERVOLTAGE";  // supply below the UV stop threshold (Run 6)
     case Reject::Offline: return "OFFLINE";            // remote command while the link is OFFLINE/RECONNECTED (Run 6)
+    case Reject::MinSwitchInterval: return "MIN_SWITCH_INTERVAL";  // contactor minimum OFF time (fw 1.7.0)
   }
   return "UNKNOWN";
 }
@@ -150,6 +151,18 @@ struct Measurement {
   // metering/ChannelValidity.h): an invalid channel carries NAN, the other
   // channel keeps its value.
   bool windowValid = true;
+  // Supervision may use this window (stale-data timer, coil interlock): every
+  // INSTALLED channel valid. Without a voltage sensor = the current channel valid.
+  bool supervisionValid = false;
+  bool voltageInstalled = true;
+  // CT_NOISE_FILTER: current below the measured noise floor (0 A used internally,
+  // never reported as a measured value) and CT bias far from the boot zero.
+  bool currentBelowNoiseFloor = false;
+  // Voltage channel (fw 1.7.1): why the window is / is not mains (chv::MainsReason)
+  // and, when NO_AC, the noise-equivalent volts (diagnostic only, never shown as V).
+  uint8_t mainsReason = 1;  // BELOW_THRESHOLD until the first window
+  float vNoiseEquivalentV = NAN;
+  bool ctBiasDrift = false;
   bool sensorFault = false;     // aggregate: either channel fault (debounced, real sensors)
   bool voltageFault = false;    // voltage channel: sustained invalid (debounced) / simulated failure
   bool currentFault = false;    // current channel: sustained invalid (debounced) / simulated failure

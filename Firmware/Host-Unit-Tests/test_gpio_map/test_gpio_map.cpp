@@ -54,6 +54,12 @@ int main() {
   for (int k = 0; k < n; k++) flash |= uses[k].pin >= 6 && uses[k].pin <= 11;
   check(!flash, "GPIO6-11 (SPI flash) unused");
   check(RELAY_HW_DISABLED == 1, "default build keeps the relay hardware-disabled");
+  {
+    bool clash = false;
+    for (int a = 0; a < n; a++) clash |= uses[a].pin == cfg::kHouseCtPin;
+    check(cfg::kHouseCtPin == 36 && !clash, "house CT (HOUSE_CT_INSTALLED=1) on GPIO36, not used by anything else");
+    check(cfg::kHouseCtPin >= 34 && cfg::kHouseCtPin <= 39, "house CT on an ADC1, input-only pin (ADC2 is unusable with Wi-Fi)");
+  }
 
   std::printf("\n%d checks, %d failure(s)\n", checks, fails);
   return fails ? 1 : 0;

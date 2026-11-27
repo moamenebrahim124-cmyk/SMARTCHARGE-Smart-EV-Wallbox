@@ -3,7 +3,11 @@
 #include <WiFi.h>
 #include <time.h>
 
+#include "../core/CommandOrigin.h"
+
 bool meterCurrentCalibrated();  // smartcharge_wallbox.ino: car CT factor from a reference reading?
+bool relayOutputHigh();          // smartcharge_wallbox.ino: actual coil-driver pin level
+const char* relayBlockReason();  // smartcharge_wallbox.ino: coil interlock reason (NONE while ON)
 void anomalyTelemetry(JsonObject o);  // smartcharge_wallbox.ino: edge-AI anomaly block (Run 3, advisory)
 void stackTelemetry(JsonObject o);    // smartcharge_wallbox.ino: task stack high-water marks (Run 6)
 // smartcharge_wallbox.ino: per-sensor pin statistics, calibration provenance,
@@ -54,10 +58,14 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
   d["source"] = METER_BACKEND == METER_ADC ? "REAL" : "SIMULATED";  // where the measurements come from
   JsonObject hw = d["hw"].to<JsonObject>();  // additive: which subsystems are real
   hw["measurement"] = METER_BACKEND == METER_ADC ? "REAL" : "SIMULATED";
-  hw["contactor"] = DEMO_MODE ? "INFERRED" : (HW_SIMULATED ? "SIMULATED" : "REAL");  // no aux contact
+  hw["voltageSensor"] = METER_BACKEND != METER_ADC ? "SIMULATED" : (VOLTAGE_SENSOR_INSTALLED ? "ZMPT101B" : "NOT_INSTALLED");
+  hw["contactor"] = RELAY_LIVE ? "INFERRED" : (HW_SIMULATED ? "SIMULATED" : "REAL");  // no aux contact
   if (DEMO_MODE) d["demo"] = true;  // DEMO build: no load connected, 60 s auto-stop
   hw["rfid"] = RFID_BACKEND == RFID_MFRC522 ? "MFRC522" : "SIMULATED";
   hw["relay"] = RELAY_HW_DISABLED ? "DISABLED" : (DEMO_MODE ? "GPIO12_DEMO" : "GPIO12");  // DISABLED: GPIO12 held LOW
+  // Actual coil-driver output (software-reported pin level) and why it is OFF.
+  hw["relayOutput"] = ::relayOutputHigh() ? "ON" : "OFF";
+  hw["relayBlock"] = ::relayBlockReason();  // NONE | HW_DISABLED | LOGIC_OFF | FAULT | HEARTBEAT_LOST | ...
   if (METER_BACKEND == METER_ADC) hw["currentCal"] = ::meterCurrentCalibrated() ? "REFERENCE" : "NOMINAL";
   JsonObject conf = d["config"].to<JsonObject>();
   conf["currentLimitA"] = c.currentLimitA;
@@ -76,7 +84,10 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
   ::stackTelemetry(d["stack"].to<JsonObject>());  // bytes never used per task (Run 6)
 
   JsonObject p = doc["power"].to<JsonObject>();
-  p["grid"] = wb.gridAvailable();
+  // No voltage sensor: grid presence is NOT measured -> null (unavailable), never "true".
+  if (VOLTAGE_MEASURED) p["grid"] = wb.gridAvailable();
+  else p["grid"] = nullptr;
+  p["gridMeasured"] = (bool)VOLTAGE_MEASURED;
   p["backup"] = wb.backupActive();
   {
     const UndervoltagePolicy& uv = wb.undervoltage();
@@ -104,7 +115,8 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
   //          FLAT_AT_RAIL | MIDPOINT_OUT_OF_RANGE | CLIPPING | FREQ_OUT_OF_RANGE | SENSOR_ERROR
   //   powerValid: power / PF / energy computed (both channels valid)
   JsonObject s = doc["sensors"].to<JsonObject>();
-  s["voltage"] = (wb.faults() & F_VOLTAGE_SENSOR) ? "ERROR" : (m.voltageValid ? "OK" : "INVALID");
+  s["voltage"] = !VOLTAGE_MEASURED ? "NOT_INSTALLED"
+                 : (wb.faults() & F_VOLTAGE_SENSOR) ? "ERROR" : (m.voltageValid ? "OK" : "INVALID");
   s["current"] = (wb.faults() & F_CURRENT_SENSOR) ? "ERROR" : (m.currentValid ? "OK" : "INVALID");
   if (m.invalidReason[0] && (!m.voltageValid || !m.currentValid)) s["invalidReason"] = m.invalidReason;
   s["powerValid"] = m.windowValid;
@@ -115,6 +127,9 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
     dv["state"] = chv::wire(static_cast<chv::State>(m.voltageState));
     dv["valid"] = m.voltageValid;
     dv["fault"] = (wb.faults() & F_VOLTAGE_SENSOR) != 0;
+    // fw 1.7.1: why the window is (not) mains; noise-equivalent volts only as a diagnostic.
+    dv["mains"] = chv::wire(static_cast<chv::MainsReason>(m.mainsReason));  // OK | BELOW_THRESHOLD | NO_50HZ | NOT_SINE
+    if (!isnan(m.vNoiseEquivalentV)) dv["noiseEquivalentV"] = roundf(m.vNoiseEquivalentV * 10) / 10.0f;
     di["state"] = chv::wire(static_cast<chv::State>(m.currentState));
     di["valid"] = m.currentValid;
     di["fault"] = (wb.faults() & F_CURRENT_SENSOR) != 0;
@@ -123,9 +138,17 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
 
   JsonObject mm = doc["measurements"].to<JsonObject>();
   setNum(mm, "voltageV", m.voltageV, 1);
-  setNum(mm, "currentA", m.currentA, 2);
-  setNum(mm, "powerW", m.powerW, 1);
-  mm["energyWh"] = roundf(wb.energyWh() * 10) / 10.0f;
+  // CT_NOISE_FILTER: a reading below the measured noise floor is never shown as a value.
+  if (m.currentBelowNoiseFloor) {
+    mm["currentA"] = nullptr;
+    mm["powerW"] = nullptr;
+    mm["currentBelowNoiseFloor"] = true;
+  } else {
+    setNum(mm, "currentA", m.currentA, 2);
+    setNum(mm, "powerW", m.powerW, 1);
+  }
+  if (VOLTAGE_MEASURED) mm["energyWh"] = roundf(wb.energyWh() * 10) / 10.0f;
+  else mm["energyWh"] = nullptr;  // energy needs voltage: unavailable without a voltage sensor
   setNum(mm, "frequencyHz", m.frequencyHz, 2);
   setNum(mm, "powerFactor", m.powerFactor, 3);
 
@@ -191,9 +214,15 @@ void session(JsonObject o, const SessionRecord& s, bool withProfile) {
   o["durationS"] = s.durationMs(now) / 1000;
   if (s.ended) o["end"] = epochAt(s.endMs);
   if (s.ended) o["endAgoS"] = (now - s.endMs) / 1000;
-  o["energyWh"] = roundf(s.energyWh * 10) / 10.0f;
-  o["avgPowerW"] = roundf(s.avgPowerW(now));
-  o["peakPowerW"] = roundf(s.peakW);
+  if (VOLTAGE_MEASURED) {
+    o["energyWh"] = roundf(s.energyWh * 10) / 10.0f;
+    o["avgPowerW"] = roundf(s.avgPowerW(now));
+    o["peakPowerW"] = roundf(s.peakW);
+  } else {  // no voltage sensor: energy / power unavailable, never 0
+    o["energyWh"] = nullptr;
+    o["avgPowerW"] = nullptr;
+    o["peakPowerW"] = nullptr;
+  }
   o["auth"] = "RFID";
   o["user"] = s.user;
   o["status"] = wire(s.status);
@@ -291,6 +320,12 @@ void handleCommand(WallboxController& wb, JsonDocument& in, JsonDocument& ack, b
   // except STOP, which is always accepted (Run 7). Checked before the duplicate
   // cache, so a refused ID is not consumed.
   if (mutating && remote && wb.remoteGate(cmd, id) != Reject::None) return reply(ack, id, Reject::Offline);
+  // AI-originated commands ("ai-" IDs from the backend) are advisory: they may
+  // only STOP / PAUSE. Never START, RESUME, CLEAR_FAULTS or configuration.
+  if (mutating && origin::refuse(id, cmd)) {
+    wb.logRejectedCommand(cmd, id, Reject::NotAuthorized);
+    return reply(ack, id, Reject::NotAuthorized);
+  }
   if (mutating && wb.isDuplicateCommand(id, cmd)) return reply(ack, id, Reject::Duplicate);
 
   Reject r = Reject::None;

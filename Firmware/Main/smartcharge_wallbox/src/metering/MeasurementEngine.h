@@ -13,6 +13,7 @@
 #include "../hal/Interfaces.h"
 #include "../types.h"
 #include "ChannelValidity.h"
+#include "CtNoiseFloor.h"
 #include "PowerCalculator.h"
 
 class MeasurementEngine {
@@ -33,6 +34,13 @@ class MeasurementEngine {
   float noAcBelowV() const { return noAcV_; }
   float currentCutoffA() const { return iCutoffA_; }
   static chv::Limits limits();
+
+  // CT noise floor (CT_NOISE_FILTER=1): boot auto-zero result for telemetry.
+  static constexpr bool noiseFilterEnabled() { return CT_NOISE_FILTER != 0; }
+  ctnf::ZeroState zeroState() const { return zero_.state(); }
+  float zeroOffsetMv() const { return zero_.offsetMv(); }
+  float noiseFloorA() const { return zero_.capturedNoiseA(); }
+  float deadbandA() const { return ctnf::deadbandA(zero_.noiseA(), iCutoffA_); }
 
  private:
   // Median-of-3-windows + persistence filter for one CT channel (real sensors).
@@ -56,6 +64,8 @@ class MeasurementEngine {
   std::atomic<uint32_t> dropped_{0};
   std::atomic<uint32_t> invalidWindows_{0};
   chv::Debounce vDeb_, iDeb_;
+  ctnf::BootZero zero_;          // CT_NOISE_FILTER only
+  float lastFreqHz_ = 50.0f;     // whole-cycle window length (CT_NOISE_FILTER)
   volatile float noAcV_ = cfg::kNoAcDefaultV;
   volatile float iCutoffA_ = cfg::kCtPersistA;
 };

@@ -87,6 +87,8 @@ export function assessTelemetry(row, now) {
     rfid: str(charging.rfid),
     faults: Array.isArray(charging.faults) ? charging.faults.filter((f) => typeof f === 'string') : [],
     gridAvailable: typeof power.grid === 'boolean' ? power.grid : null,
+    // false when the wallbox has no voltage sensor: grid presence is not measured (gridAvailable = null).
+    gridMeasured: power.gridMeasured === false ? false : (typeof power.grid === 'boolean' ? true : null),
     backupActive: typeof power.backup === 'boolean' ? power.backup : null,
     sensors: {
       voltage: str(sensors.voltage),
@@ -101,6 +103,12 @@ export function assessTelemetry(row, now) {
       measurement: meterSource,
       contactor: str(hw.contactor),
       relay: str(hw.relay),
+      // Firmware >= 1.7.0: actual coil-driver pin level (software-reported, not a
+      // contactor measurement) and why it is OFF; null for older firmware.
+      relayOutput: str(hw.relayOutput),
+      relayBlock: str(hw.relayBlock),
+      // fw 1.7.0: ZMPT101B | NOT_INSTALLED | SIMULATED. NOT_INSTALLED → voltage, grid, power and energy are unavailable.
+      voltageSensor: str(hw.voltageSensor),
       rfid: str(hw.rfid),
       currentCalibration: str(hw.currentCal),
     },

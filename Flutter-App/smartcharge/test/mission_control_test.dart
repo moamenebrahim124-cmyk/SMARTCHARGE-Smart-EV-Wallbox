@@ -136,6 +136,32 @@ void main() {
       expect((second.$3!['history'] as List).first['text'], 'When will it finish?');
     });
 
+    test('agent reply keeps the backend evidence (provenance per data source)', () async {
+      final (mc, http, _) = await _state();
+      http.responses['POST /api/app/agent'] = (200, {
+        'ok': true,
+        'reply': 'Measured 2.3 kW; the twin estimates 4 h.',
+        'advisoryOnly': true,
+        'evidence': [
+          {'source': 'WALLBOX_TELEMETRY', 'label': 'Wallbox measurements', 'provenance': 'UNVERIFIED'},
+          {'source': 'DIGITAL_TWIN', 'label': 'Digital Twin simulation', 'provenance': 'SIMULATED'},
+        ],
+        'toolCalls': const [],
+      });
+      await mc.ask('How long?');
+      final e = mc.chat.last;
+      expect(e.role, ChatRole.assistant);
+      expect(e.evidence.map((x) => x.provenance), ['UNVERIFIED', 'SIMULATED']);
+      expect(e.evidence.first.source, 'WALLBOX_TELEMETRY');
+    });
+
+    test('older backend without evidence → empty list, no crash', () async {
+      final (mc, http, _) = await _state();
+      http.responses['POST /api/app/agent'] = (200, {'ok': true, 'reply': 'Hi', 'toolCalls': const []});
+      await mc.ask('hi');
+      expect(mc.chat.last.evidence, isEmpty);
+    });
+
     test('backend unreachable → readable error, no crash', () async {
       final (mc, http, _) = await _state();
       http.offline = true;
@@ -171,6 +197,22 @@ void main() {
       await tester.pumpWidget(host(MissionCard(mission: McMission(infeasible), onAction: (_) async {})));
       final btn = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Approve & monitor'));
       expect(btn.onPressed, isNull);
+    });
+
+    testWidgets('chat bubble shows where the data came from (measured / uncalibrated / SIMULATED / your input)', (tester) async {
+      await tester.pumpWidget(host(const ChatBubble(
+        entry: ChatEntry(ChatRole.assistant, 'Answer', evidence: [
+          McEvidence(source: 'WALLBOX_TELEMETRY', label: 'Wallbox measurements', provenance: 'REAL'),
+          McEvidence(source: 'RECORDED_TELEMETRY', label: 'Recorded telemetry', provenance: 'UNVERIFIED'),
+          McEvidence(source: 'DIGITAL_TWIN', label: 'Digital Twin simulation', provenance: 'SIMULATED'),
+          McEvidence(source: 'PROFILE', label: 'Your profile', provenance: 'USER_ENTERED'),
+        ]),
+      )));
+      expect(find.text('Data used:'), findsOneWidget);
+      expect(find.text('Wallbox measurements · measured'), findsOneWidget);
+      expect(find.text('Recorded telemetry · measured, uncalibrated'), findsOneWidget);
+      expect(find.text('Digital Twin simulation · SIMULATED'), findsOneWidget);
+      expect(find.text('Your profile · your input'), findsOneWidget);
     });
 
     testWidgets('proposal in simulation mode states it is not sent', (tester) async {

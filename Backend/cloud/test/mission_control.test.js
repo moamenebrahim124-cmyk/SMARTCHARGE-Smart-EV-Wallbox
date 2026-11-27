@@ -168,8 +168,10 @@ test('physical actions (live mode): unsafe commands rejected; approved STOP goes
   assert.equal(r1.body.detail, 'INVALID_STATE:IDLE');
 
   await sync(api, frame({ charging: { state: 'PAUSED', contactor: 'OPEN', faults: ['OVERCURRENT'] } }));
-  const resume = (await s.proposeAction('WB-001', { action: 'RESUME', reason: 'x' }, 'agent')).body.proposal;
-  assert.equal((await h.actionDecide(bearer, { proposalId: resume.id, decision: 'approve' })).body.detail, 'ACTIVE_FAULTS');
+  // The AI can never propose an energizing action (RESUME / START), whatever the state.
+  const resume = await s.proposeAction('WB-001', { action: 'RESUME', reason: 'x' }, 'agent');
+  assert.equal(resume.status, 403);
+  assert.equal(resume.body.reason, 'RESUME_REQUIRES_USER');
 
   await sync(api);
   const stop = (await s.proposeAction('WB-001', { action: 'STOP', reason: 'user asked' }, 'agent')).body.proposal;

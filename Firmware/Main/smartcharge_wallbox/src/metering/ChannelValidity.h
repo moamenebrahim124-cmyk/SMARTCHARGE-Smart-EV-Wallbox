@@ -42,9 +42,13 @@ enum class State : uint8_t {
   Clipping,
   FreqOut,
   Error,
+  NotInstalled,  // no sensor fitted on this channel (build config): no value, no fault
+  BelowNoiseFloor,  // current below the measured CT noise floor (CT_NOISE_FILTER): used as 0 A, never shown as measured
 };
 
-inline bool valid(State s) { return s == State::Ok || s == State::NoAc || s == State::NoLoad; }
+inline bool valid(State s) {
+  return s == State::Ok || s == State::NoAc || s == State::NoLoad || s == State::BelowNoiseFloor;
+}
 
 inline const char* wire(State s) {
   switch (s) {
@@ -59,6 +63,8 @@ inline const char* wire(State s) {
     case State::Clipping: return "CLIPPING";
     case State::FreqOut: return "FREQ_OUT_OF_RANGE";
     case State::Error: return "SENSOR_ERROR";
+    case State::NotInstalled: return "NOT_INSTALLED";
+    case State::BelowNoiseFloor: return "BELOW_NOISE_FLOOR";
   }
   return "UNKNOWN";
 }
@@ -80,6 +86,93 @@ inline bool atRail(float meanMv, const Limits& l) {
 
 // Voltage channel. `vrms` = RMS in volts after offset removal (factor applied);
 // `freqHz` = estimated mains frequency (NAN if unknown).
+// ── Mains presence (fw 1.7.1, 2026-11-28) ─────────────────────────────────
+// Bench finding: with NO mains connected, ripple/ground-loop noise on the ZMPT
+// supply gave 97-147 mV RMS at GPIO35 = 82-123 V after the 840 V/V calibration
+// factor, with NO valid 50 Hz zero crossings. The old rule (only "< 100 V =
+// NO_AC") showed those windows as a measured ~120 V. A window now counts as
+// mains only if ALL hold:
+//   - RMS >= gridPresentV (150 V). Real mains behind the VA-Protector is never
+//     below its 190 V trip, so 80-150 V cannot be real supply at the ZMPT;
+//   - at least kMinCrossings rising 50 Hz zero crossings (a 200 ms window holds 10);
+//   - frequency within fMinHz..fMaxHz (47-53 Hz);
+//   - crest factor (peak / RMS) of a sine: kCrestMin..kCrestMax (sine = 1.414;
+//     broadband noise ~3-4; clipped/square-ish ripple < 1.2).
+// Anything else is "No AC": reported as 0 V, grid absent, never a scaled noise value.
+enum class MainsReason : uint8_t { Ok, BelowThreshold, No50Hz, NotSine };
+
+inline const char* wire(MainsReason r) {
+  switch (r) {
+    case MainsReason::Ok: return "OK";
+    case MainsReason::BelowThreshold: return "BELOW_THRESHOLD";
+    case MainsReason::No50Hz: return "NO_50HZ";
+    case MainsReason::NotSine: return "NOT_SINE";
+  }
+  return "BELOW_THRESHOLD";
+}
+
+constexpr int kMinCrossings = 7;
+constexpr float kCrestMin = 1.2f, kCrestMax = 1.8f;
+
+/// Is this window real mains? vrms in volts (offset removed per window), vpeak =
+/// largest |v - mean| in volts, crossings = rising zero crossings in the window.
+/// rawCrossings = every rising crossing (hysteresis only): a 50 Hz waveform has as many
+/// as accepted periods; 100 Hz ripple has twice as many (it would otherwise look like 50 Hz).
+inline MainsReason mainsCheck(float vrms, float vpeak, float freqHz, int crossings, const Limits& l,
+                              int rawCrossings = -1) {
+  if (!(vrms >= l.gridPresentV)) return MainsReason::BelowThreshold;
+  if (crossings < kMinCrossings || !(freqHz >= l.fMinHz && freqHz <= l.fMaxHz)) return MainsReason::No50Hz;
+  if (rawCrossings >= 0 && rawCrossings > crossings + 1) return MainsReason::No50Hz;
+  const float crest = vpeak / vrms;
+  if (!(crest >= kCrestMin && crest <= kCrestMax)) return MainsReason::NotSine;
+  return MainsReason::Ok;
+}
+
+/// Voltage channel with the mains-presence rule (fw 1.7.1). Same result as
+/// classifyVoltage() for every raw status except Raw::Ok, where a window that
+/// is not mains (see mainsCheck) is NoAc - never a scaled noise value.
+inline State classifyVoltageMains(Raw raw, float meanMv, float vrms, float vpeak, float freqHz, int crossings,
+                                  float noAcBelowV, const Limits& l, MainsReason* why = nullptr,
+                                  int rawCrossings = -1) {
+  if (why) *why = MainsReason::BelowThreshold;
+  if (raw != Raw::Ok) {
+    switch (raw) {
+      case Raw::Starting: return State::Starting;
+      case Raw::NotCalibrated: return State::NotCalibrated;
+      case Raw::Clipping: return State::Clipping;
+      case Raw::MidpointOut: return State::MidpointOut;
+      case Raw::Error: return State::Error;
+      case Raw::Flat:
+        if (atRail(meanMv, l)) return State::FlatAtRail;
+        if (meanMv < l.midLowMv || meanMv > l.midHighMv) return State::MidpointOut;
+        return State::NoAc;
+      case Raw::Ok: break;
+    }
+  }
+  if (!(vrms >= 0)) return State::Starting;
+  if (vrms < noAcBelowV) return State::NoAc;
+  const MainsReason r = mainsCheck(vrms, vpeak, freqHz, crossings, l, rawCrossings);
+  if (why) *why = r;
+  if (r == MainsReason::Ok) return State::Ok;
+  // A clean, sine-shaped >= 150 V signal with >= 7 crossings at the wrong
+  // frequency is real but abnormal supply: keep the old FREQ_OUT_OF_RANGE path.
+  if (r == MainsReason::No50Hz && crossings >= kMinCrossings && freqHz > 0 &&
+      (rawCrossings < 0 || rawCrossings <= crossings + 1)) {
+    const float crest = vpeak / vrms;
+    if (crest >= kCrestMin && crest <= kCrestMax) return State::FreqOut;
+  }
+  return State::NoAc;
+}
+
+/// Active power of a window (W). Only real mains (voltage state OK) with a valid,
+/// non-zero current carries power; NO_AC / no load = 0 W, so energy and cost never
+/// accumulate without mains. Invalid channels give NAN (no value).
+inline float windowPowerW(State v, State i, float currentA, float activeW) {
+  if (!valid(v) || !valid(i)) return NAN;
+  if (v != State::Ok || !(currentA > 0.0f)) return 0.0f;
+  return activeW > 0.0f ? activeW : 0.0f;
+}
+
 inline State classifyVoltage(Raw raw, float meanMv, float vrms, float freqHz, float noAcBelowV, const Limits& l) {
   switch (raw) {
     case Raw::Starting: return State::Starting;

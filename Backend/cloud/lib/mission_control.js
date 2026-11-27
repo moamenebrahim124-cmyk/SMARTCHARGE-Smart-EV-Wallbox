@@ -30,7 +30,12 @@ export const SAMPLE_RETENTION_MS = 7 * 24 * 3600 * 1000;
 /** Run 6: the firmware buffers at most 120 samples during an outage. */
 export const OFFLINE_SAMPLES_MAX = 120;
 export const MISSION_DEDUPE_MS = 10 * 60 * 1000;
-const ACTION_CMD = { STOP: 'STOP_CHARGING', PAUSE: 'PAUSE_CHARGING', RESUME: 'RESUME_CHARGING' };
+// AI / mission proposals are ADVISORY and may only move the wallbox to a safer
+// state. Anything that can energize the contactor coil (START, RESUME) is never
+// proposable: START needs an RFID tap at the wallbox, RESUME is a direct user
+// action in the app. The ESP32 enforces the same rule for "ai-" command IDs.
+const ACTION_CMD = { STOP: 'STOP_CHARGING', PAUSE: 'PAUSE_CHARGING' };
+export const ENERGIZING_ACTIONS = Object.freeze(['START', 'RESUME']);
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 const ok = (body) => ({ status: 200, body: { ok: true, ...body } });
@@ -268,6 +273,12 @@ export function createMissionControl({ query, now = () => Date.now(), env = {}, 
       await audit(deviceId, proposedBy, 'propose_action', 'rejected', { action, reason: 'START_REQUIRES_LOCAL_RFID' });
       return err(403, 'START_REQUIRES_LOCAL_RFID', { message: 'Charging can only be started by an RFID tap at the wallbox.' });
     }
+    if (action === 'RESUME') {
+      await audit(deviceId, proposedBy, 'propose_action', 'rejected', { action, reason: 'RESUME_REQUIRES_USER' });
+      return err(403, 'RESUME_REQUIRES_USER', {
+        message: 'The assistant cannot re-energize the charger. Resume it yourself with the RESUME button in the app (the wallbox checks it again).',
+      });
+    }
     if (!ACTION_CMD[action]) return err(400, 'BAD_ACTION');
     const t = now();
     await query("UPDATE action_proposals SET status = 'expired' WHERE device_id = $1 AND status = 'pending' AND expires_at < $2", [deviceId, ts(t)]);
@@ -288,12 +299,6 @@ export function createMissionControl({ query, now = () => Date.now(), env = {}, 
     if (a.freshness !== 'LIVE') return 'TELEMETRY_NOT_LIVE';
     if (action === 'STOP' && !['CHARGING', 'PAUSED', 'READY'].includes(a.state)) return `INVALID_STATE:${a.state}`;
     if (action === 'PAUSE' && a.state !== 'CHARGING') return `INVALID_STATE:${a.state}`;
-    if (action === 'RESUME') {
-      if (a.state !== 'PAUSED') return `INVALID_STATE:${a.state}`;
-      if (a.faults.length) return 'ACTIVE_FAULTS';
-      if (a.gridAvailable !== true) return 'GRID_UNAVAILABLE';
-      if (a.loadManagement.pausedByLoadManager) return 'PAUSED_BY_LOAD_MANAGER';
-    }
     return null;
   }
 

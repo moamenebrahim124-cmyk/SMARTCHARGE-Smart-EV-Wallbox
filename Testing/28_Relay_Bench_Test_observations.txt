@@ -1,0 +1,6 @@
+BOOT 2026-11-27: owner: relay LED off, no click, module power LED on
+ON  15:40:51: GPIO12=1; owner answered "yes" to: click heard when it turned on AND relay LED lit
+AUTO-OFF ~15:41:21 (30 s timer, autoOffs=1): owner answered "yes" to: click heard and LED went out
+ON 15:41:58 -> OFF (command) 15:42:01: owner answered "yes" to: click at ON and at OFF, LED lit ~3 s then out
+CYCLE 15:42:21-15:42:35 (5 x 1 s ON / 2 s OFF): owner answered "yes" to: LED flashed 5 times, 10 clicks (5 on, 5 off)
+RESET WHILE ON 15:43:02 (RTS/EN pulse): boot 'GPIO12 at boot: 0'; owner answered "yes" to: relay clicked off and LED went out at the reset, did not come back on

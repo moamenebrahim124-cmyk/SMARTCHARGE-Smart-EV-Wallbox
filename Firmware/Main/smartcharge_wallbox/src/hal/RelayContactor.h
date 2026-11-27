@@ -1,12 +1,24 @@
 #pragma once
-// Low-voltage bench stage: the controller's contactor command drives the REAL
-// relay on GPIO12 (via RelayController); the contactor itself, its coil
-// supply and its feedback stay SIMULATED (relay contacts unconnected, no 230 V).
+// ContactorController implementation used by every build: the controller's
+// contactor command drives the REAL relay on GPIO12 (via RelayController),
+// which switches ONLY the contactor coil supply.
 //
-// Every existing OPEN path of the WallboxController (boot, STOP, card-tap stop,
-// faults, grid loss, authorization expiry, session end) therefore switches the
-// relay OFF. The relay can only switch ON from startCharging()/resumeCharging(),
-// i.e. after RFID authorization + an explicit START bound to that authorization.
+// Contactor feedback: no auxiliary contact is fitted.
+//   default build (RELAY_HW_DISABLED=1): the coil is never energized, so the
+//     contactor and its feedback are SIMULATED (SimulatedContactor / plant), which
+//     keeps the Simulator, e2e tests and fault injection working.
+//   relay-live builds (DEMO_MODE / MAINS_COMMISSIONED): feedback is INFERRED from
+//     the actual coil output (RelayController::outputHigh()). The simulated plant is
+//     NOT consulted, so no simulation state can make the controller believe the
+//     contactor is open/closed. If the coil interlock drops the output while the
+//     controller still commands it closed, the controller sees a feedback
+//     mismatch (CONTACTOR fault) and ends the session. Welded contacts are
+//     detected separately from the measured current (core/WeldedDetector.h).
+//
+// Every OPEN path of the WallboxController (boot, STOP, card-tap stop, faults,
+// grid loss, authorization expiry, session end) therefore switches the coil OFF.
+// The coil can only be switched ON from startCharging()/resumeCharging() and the
+// automatic resume path, i.e. after RFID authorization + START bound to it.
 
 #include "../sim/SimulatedHardware.h"
 #include "Interfaces.h"
@@ -16,7 +28,7 @@ class RelayDrivenContactor : public ContactorController {
  public:
   RelayDrivenContactor(SimulatedContactor& sim, RelayController& relay) : sim_(sim), relay_(relay) {}
 
-  bool simulated() const override { return true; }  // contactor + mains simulated; relay is real
+  bool simulated() const override { return !RELAY_LIVE; }
 
   void begin() override {
     relay_.forceOff("contactor begin");
@@ -38,7 +50,11 @@ class RelayDrivenContactor : public ContactorController {
   }
 
   bool commanded() const override { return sim_.commanded() && relay_.isOn(); }
-  bool feedbackClosed() const override { return sim_.feedbackClosed() && relay_.isOn(); }
+#if RELAY_LIVE
+  bool feedbackClosed() const override { return relay_.outputHigh(); }  // INFERRED from the coil output
+#else
+  bool feedbackClosed() const override { return sim_.feedbackClosed() && relay_.isOn(); }  // SIMULATED
+#endif
 
  private:
   SimulatedContactor& sim_;

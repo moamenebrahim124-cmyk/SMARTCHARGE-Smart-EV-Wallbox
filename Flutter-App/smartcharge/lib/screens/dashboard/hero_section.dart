@@ -173,7 +173,8 @@ class _HeroSectionState extends State<HeroSection> {
     switch (comp) {
       case SceneComponent.grid:
         showComponentSheet(context, icon: Icons.electrical_services_rounded, title: context.trs('Grid supply'), subtitle: context.trs('Reported by the ESP32'), rows: [
-          DetailRow(context.trs('Grid'), !c.isLive ? '—' : (st.gridAvailable ? context.trs('Available') : context.trs('Lost')), quality: c.isLive ? 'LIVE' : q),
+          DetailRow(context.trs('Grid'), !c.isLive ? '—' : (!st.gridMeasured ? st.gridLabel : (st.gridAvailable ? context.trs('Available') : context.trs('No AC'))),
+              quality: !c.isLive ? q : (st.gridMeasured ? 'LIVE' : 'UNAVAILABLE')),
           DetailRow('Voltage', v(m?.voltage, 'V', 1), quality: m?.voltage == null ? 'UNAVAILABLE' : q),
           DetailRow('Frequency', v(m?.frequency, 'Hz', 2), quality: m?.frequency == null ? 'UNAVAILABLE' : q),
           DetailRow(context.trs('Electronics backup'), !c.isLive ? '—' : (st.backupActive ? context.trs('Active') : context.trs('Off')), quality: c.isLive ? 'LIVE' : q),
@@ -194,13 +195,16 @@ class _HeroSectionState extends State<HeroSection> {
           DetailRow('Meter source', st.measurementSource ?? 'Not reported', quality: st.measurementSource == null ? 'UNAVAILABLE' : (st.measurementSource == 'SIMULATED' ? context.trs('SIMULATED') : 'REAL')),
           DetailRow('Current calibration', st.currentCalibrated == null ? 'Not reported' : (st.currentCalibrated! ? 'Reference' : 'Nominal'),
               quality: st.currentCalibrated == false ? context.trs('UNCALIBRATED') : (st.currentCalibrated == null ? 'UNAVAILABLE' : 'REAL')),
-        ], footnote: 'The contactor state is the commanded state; this build has no auxiliary contact to confirm it physically.');
+          DetailRow('Coil relay (GPIO12)', relayModeLabel(st.relayMode), quality: st.relayMode == null ? 'UNAVAILABLE' : 'REPORTED'),
+          DetailRow('Coil output', st.relayOutputOn == null ? 'Not reported' : (st.relayOutputOn! ? 'ON' : 'OFF (${st.relayBlock ?? '—'})'),
+              quality: st.relayOutputOn == null ? 'UNAVAILABLE' : 'REPORTED'),
+        ], footnote: 'The contactor state is the commanded state; the coil output is the ESP32 pin level. There is no auxiliary contact to confirm the contactor physically.');
       case SceneComponent.cable:
         showComponentSheet(context, icon: Icons.bolt_rounded, title: context.trs('Energy flow'), subtitle: context.trs('Measured by the wallbox'), rows: [
           DetailRow('Active power', m?.power == null ? '—' : Fmt.kw(m!.power!), quality: m?.power == null ? 'UNAVAILABLE' : q),
           DetailRow('Current', v(m?.current, 'A', 2), quality: m?.current == null ? 'UNAVAILABLE' : q),
           DetailRow('Power factor', v(m?.powerFactor, '', 3), quality: m?.powerFactor == null ? 'UNAVAILABLE' : q),
-          DetailRow('Session energy', c.activeSession.value == null ? '—' : Fmt.kwh(c.activeSession.value!.energyWh, digits: 2),
+          DetailRow('Session energy', c.activeSession.value == null || !c.activeSession.value!.energyMeasured ? '—' : Fmt.kwh(c.activeSession.value!.energyWh, digits: 2),
               quality: c.activeSession.value == null ? 'UNAVAILABLE' : q),
         ], footnote: 'Particles move only when the wallbox reports CHARGING, a closed contactor and measurable power.');
       case SceneComponent.vehicle:

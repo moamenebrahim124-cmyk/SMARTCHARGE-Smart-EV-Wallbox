@@ -461,8 +461,10 @@ class _SafetyCheck extends StatelessWidget {
       builder: (context, _) {
         final s = controller.status;
         final checks = [
-          ('Grid power present', s.gridAvailable),
-          ('Voltage sensing OK', s.voltageSensorStatus == SensorStatus.ok),
+          // Without a voltage sensor these cannot be measured; the wallbox decides.
+          (s.gridMeasured ? 'Grid power present' : 'Grid power: not measured (no voltage sensor)', s.gridAvailable),
+          (s.voltageSensorStatus == SensorStatus.notInstalled ? 'Voltage sensor: not installed' : 'Voltage sensing OK',
+              s.voltageSensorStatus == SensorStatus.ok || s.voltageSensorStatus == SensorStatus.notInstalled),
           ('Current sensing OK', s.currentSensorStatus == SensorStatus.ok),
           ('Contactor open, ready to switch', s.contactorState == ContactorState.open),
           ('No active faults', controller.faults.where((f) => f != FaultCode.rfidReader).isEmpty),
