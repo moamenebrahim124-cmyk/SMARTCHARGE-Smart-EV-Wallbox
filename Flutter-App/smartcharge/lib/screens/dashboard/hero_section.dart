@@ -173,7 +173,7 @@ class _HeroSectionState extends State<HeroSection> {
     switch (comp) {
       case SceneComponent.grid:
         showComponentSheet(context, icon: Icons.electrical_services_rounded, title: context.trs('Grid supply'), subtitle: context.trs('Reported by the ESP32'), rows: [
-          DetailRow(context.trs('Grid'), !c.isLive ? '—' : (!st.gridMeasured ? st.gridLabel : (st.gridAvailable ? context.trs('Available') : context.trs('Lost'))),
+          DetailRow(context.trs('Grid'), !c.isLive ? '—' : (!st.gridMeasured ? st.gridLabel : (st.gridAvailable ? context.trs('Available') : context.trs('No AC'))),
               quality: !c.isLive ? q : (st.gridMeasured ? 'LIVE' : 'UNAVAILABLE')),
           DetailRow('Voltage', v(m?.voltage, 'V', 1), quality: m?.voltage == null ? 'UNAVAILABLE' : q),
           DetailRow('Frequency', v(m?.frequency, 'Hz', 2), quality: m?.frequency == null ? 'UNAVAILABLE' : q),

@@ -9,7 +9,9 @@ class PowerCalculator {
  public:
   struct Result {
     float vrms = 0, irms = 0, activeW = 0, apparentVA = 0, pf = NAN, freqHz = NAN;
-    int zeroCrossings = 0;
+    float vpeak = 0;  // largest |v - mean| in the window (crest factor = vpeak / vrms)
+    int zeroCrossings = 0;     // rising crossings accepted as mains periods (>= 12 ms apart)
+    int rawZeroCrossings = 0;  // ALL rising crossings with hysteresis (100 Hz ripple / kHz noise: >> zeroCrossings)
   };
 
   // v, i: samples; tUs: sample timestamps (µs, relative). n samples.

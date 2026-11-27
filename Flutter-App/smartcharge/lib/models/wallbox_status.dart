@@ -214,7 +214,7 @@ class WallboxStatus {
   final bool gridMeasured;
 
   /// Grid text for the UI that never claims an unmeasured grid.
-  String get gridLabel => !gridMeasured ? 'Not measured (no voltage sensor)' : (gridAvailable ? 'Available' : 'Lost');
+  String get gridLabel => !gridMeasured ? 'Not measured (no voltage sensor)' : (gridAvailable ? 'Available' : 'No AC');
 
   bool get sensorsHealthy => voltageSensorStatus == SensorStatus.ok && currentSensorStatus == SensorStatus.ok;
 

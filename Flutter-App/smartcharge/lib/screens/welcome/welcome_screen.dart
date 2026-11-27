@@ -116,7 +116,7 @@ class WelcomeScreen extends StatelessWidget {
                                 RfidState.denied => 'Card denied',
                                 RfidState.error => 'Unavailable',
                               }),
-                              _Row('Grid power', !live ? '—' : (st.gridAvailable ? context.trs('Online') : 'Offline'), last: true),
+                              _Row('Grid power', !live ? '—' : (st.gridAvailable ? context.trs('Online') : context.trs('No AC')), last: true),
                             ],
                           ),
                         ),

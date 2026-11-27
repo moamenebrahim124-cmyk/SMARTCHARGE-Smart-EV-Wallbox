@@ -33,6 +33,7 @@ run test_welded_contactor c++14 ""
 run test_coil_interlock   c++14 ""
 run test_power_calc       c++17 "$BENCH" ../$SRC/metering/PowerCalculator.cpp
 run test_ct_noise         c++17 ""        ../$SRC/metering/PowerCalculator.cpp
+run test_mains_presence  c++17 ""        ../$SRC/metering/PowerCalculator.cpp
 run test_anomaly          c++14 "$SIMCSV" ../$SRC/anomaly/AnomalyDetector.cpp ../$SRC/anomaly/AnomalyFeatures.cpp ../$SRC/anomaly/AnomalyDataSource.cpp
 echo "===== test_build_profiles"
 if ! bash test_build_profiles/test_build_profiles.sh > test_build_profiles/out.txt 2>&1; then

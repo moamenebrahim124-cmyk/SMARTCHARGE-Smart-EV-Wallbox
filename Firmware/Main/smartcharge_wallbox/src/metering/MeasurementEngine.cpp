@@ -124,7 +124,12 @@ void MeasurementEngine::run() {
     const float iMean = hasIp ? ip.meanMv : (L.midLowMv + L.midHighMv) / 2;
     // No voltage sensor fitted (VOLTAGE_MEASURED=0): the channel is NOT_INSTALLED —
     // never NO_AC (that would claim a measured "no supply"), never a fault.
-    chv::State vSt = VOLTAGE_MEASURED ? chv::classifyVoltage(vs_.rawStatus(), vMean, r.vrms, r.freqHz, noAcV_, L)
+    // Mains presence (fw 1.7.1): >= 150 V AND >= 7 valid 50 Hz zero crossings AND a
+    // sine-like crest factor. Otherwise NO_AC (0 V): noise x calibration factor is
+    // never reported as a voltage (bench 2026-11-28: 82-123 V of adapter noise, no mains).
+    chv::MainsReason mainsWhy = chv::MainsReason::BelowThreshold;
+    chv::State vSt = VOLTAGE_MEASURED ? chv::classifyVoltageMains(vs_.rawStatus(), vMean, r.vrms, r.vpeak, r.freqHz,
+                                                                  r.zeroCrossings, noAcV_, L, &mainsWhy, r.rawZeroCrossings)
                                       : chv::State::NotInstalled;
     chv::State iSt = chv::classifyCurrentRaw(cs_.rawStatus(), iMean, L);
 
@@ -137,8 +142,11 @@ void MeasurementEngine::run() {
       m.frequencyHz = m.gridPresent ? r.freqHz : NAN;
     } else if (vSt == chv::State::NoAc) {
       m.gridPresent = false;
-      m.voltageV = 0.0f;  // labelled NO_AC: below the no-AC threshold, not a measured voltage
+      m.voltageV = 0.0f;  // NO_AC: not mains -> 0 V, never the scaled noise value
+      m.frequencyHz = NAN;
+      m.vNoiseEquivalentV = r.vrms;  // diagnostic only (pin noise x factor), never shown as a voltage
     }
+    m.mainsReason = static_cast<uint8_t>(mainsWhy);
     float watts = r.activeW;
     if (chv::valid(iSt)) {
       float irms = r.irms;
@@ -180,7 +188,7 @@ void MeasurementEngine::run() {
     m.windowValid = d.powerValid;
     if (d.powerValid) {
       const bool load = m.currentA > 0.0f && m.gridPresent;
-      m.powerW = load ? fmaxf(0.0f, watts) : 0.0f;
+      m.powerW = chv::windowPowerW(vSt, iSt, m.currentA, watts);  // 0 W without mains (fw 1.7.1)
       m.powerFactor = load && r.apparentVA > 1.0f ? r.pf : NAN;
     }
     if (d.anyInvalid) {

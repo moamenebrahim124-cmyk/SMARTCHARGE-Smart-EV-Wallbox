@@ -182,6 +182,9 @@ void SerialConsole::execute(String line) {
     const String c = a == "force" ? line.substring(line.lastIndexOf(' ') + 1) : "";
     extern bool meterTest(const String&, const String&, const String&);
     if (!meterTest(a, b, c)) Serial.println("ERR usage: meter test vscale <x> | force <v|i1|i2> <mid|clip|flat> | off");
+  } else if (cmd == "meter" && n >= 2 && t[1] == "raw") {
+    extern void meterRaw();
+    meterRaw();
   } else if (cmd == "meter") {
     extern void meterReport();
     meterReport();

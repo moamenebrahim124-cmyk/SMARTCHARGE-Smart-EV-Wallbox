@@ -79,6 +79,32 @@ void main() {
     expect(CommandRejection.fromWire('MIN_SWITCH_INTERVAL'), CommandRejection.minSwitchInterval);
   });
 
+  test('fw 1.7.1 no mains: voltage NO_AC 0 V, grid "No AC", no power, never the scaled noise value', () {
+    final t = Esp32Codec.telemetry({
+      'v': 1,
+      'type': 'telemetry',
+      'device': {'id': 'WB-001', 'fw': '1.7.1', 'hw': {'measurement': 'REAL', 'voltageSensor': 'ZMPT101B'}},
+      'power': {'grid': false, 'gridMeasured': true},
+      'charging': {'state': 'GRID_OFF', 'contactor': 'OPEN'},
+      'sensors': {
+        'voltage': 'OK',
+        'current': 'OK',
+        'detail': {
+          'voltage': {'state': 'NO_AC', 'valid': true, 'mains': 'BELOW_THRESHOLD', 'noiseEquivalentV': 118.0},
+          'current': {'state': 'OK', 'valid': true},
+        },
+      },
+      'measurements': {'voltageV': 0, 'currentA': 9.3, 'powerW': 0, 'energyWh': 0, 'frequencyHz': null},
+    }, receivedAt: now);
+    expect(t.status.gridAvailable, isFalse);
+    expect(t.status.gridMeasured, isTrue);
+    expect(t.status.gridLabel, 'No AC');
+    expect(t.measurements.voltage, 0);
+    expect(t.measurements.power, 0);
+    expect(t.measurements.frequency, isNull);
+    expect(t.status.sensors?.voltage?.state, ChannelState.noAc);
+  });
+
   test('older frames: grid measured, session energy measured', () {
     final t = Esp32Codec.telemetry({
       'v': 1,

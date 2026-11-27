@@ -137,6 +137,9 @@ void meterReport() {
     Serial.printf("[meter] %s GPIO%d %-22s state %-21s min %6.0f max %6.0f mean %7.1f mV  ac %6.2f mV rms -> %8.2f %s  factor %.3f (%s)\n",
                   names[k], c->pin(), AdcChannel::wire(c->state()), st, s.minMv, s.maxMv, s.meanMv, s.acRmsMv,
                   s.acRmsMv / 1000.0f * c->factor(), k == 0 ? "V" : "A", c->factor(), c->calSource());
+    if (k == 0 && m.voltageState == static_cast<uint8_t>(chv::State::NoAc))
+      Serial.printf("[meter] V       NO AC (mains check: %s): the value above is pin noise x factor, reported as 0 V\n",
+                    chv::wire(static_cast<chv::MainsReason>(m.mainsReason)));
   }
   Serial.printf("[meter] CT model %s nominal %.0f A/V (1 V rms = %.0f A), i1 %s\n", currentSensor.ctModel(),
                 cfg::ctNominalAPerV(currentSensor.ctModel()), cfg::ctNominalAPerV(currentSensor.ctModel()),
@@ -250,6 +253,15 @@ static void calGuarded(const String& key, bool fromRef, float x) {
 
 // `cal ...` (SerialConsole delegates here). `cal ct reset` itself is executed by
 // the SerialConsole (it owns the controller); this prints the result.
+// `meter raw`: one window of GPIO35 pin samples (mV) for offline analysis (FFT).
+void meterRaw() {
+  static uint16_t buf[cfg::kWindowSamples];
+  const uint32_t n = voltageSensor.channel().copySamples(buf, cfg::kWindowSamples);
+  Serial.printf("[raw] v dtUs=%lu n=%lu:", (unsigned long)cfg::kSampleIntervalUs, (unsigned long)n);
+  for (uint32_t k = 0; k < n; k++) Serial.printf("%s%u", k ? "," : "", buf[k]);
+  Serial.println();
+}
+
 bool meterCalCommand(const String* t, int n) {
   String a = t[1];
   a.toLowerCase();
@@ -406,6 +418,7 @@ bool meterSetCal(const String&, float) { return false; }
 void meterReport() { Serial.println("[meter] simulated measurement build (METER_BACKEND=METER_SIMULATED)"); }
 static void loadSensorThresholds() {}
 static void noisePump() {}
+void meterRaw() { Serial.println("[raw] simulated measurement build: no pin samples"); }
 bool meterCalCommand(const String* t, int n) {
   if (n >= 2 && t[1] == "ct") {
     Serial.printf("[cal] CT model %s (simulated measurement build)\n", currentSensor.ctModel());
@@ -648,6 +661,7 @@ void loop() {
       ui.relayHwDisabled = RelayController::hwDisabled();
       const auto& m = wallbox.measurement();
       ui.voltageV = m.voltageValid ? m.voltageV : NAN;
+      ui.noAc = m.voltageValid && !m.gridPresent;  // fw 1.7.1: TFT shows "No AC", never a scaled noise value
       ui.currentA = m.currentValid ? m.currentA : NAN;
       ui.powerW = m.powerW;
       ui.demoMode = DEMO_MODE;

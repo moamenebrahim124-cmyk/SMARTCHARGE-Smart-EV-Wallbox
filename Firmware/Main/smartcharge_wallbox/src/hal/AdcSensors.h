@@ -67,6 +67,13 @@ class AdcChannel {
   bool testActive() const { return testScale_ != 1.0f || testForceOn_; }
 
   void beginWindow() { n_ = 0; }
+  /// Diagnostics (`meter raw`): copy of the last window's pin samples (mV). Not
+  /// synchronised with the sampling task: may mix two windows; for inspection only.
+  uint32_t copySamples(uint16_t* dst, uint32_t max) const {
+    const uint32_t n = n_ < max ? n_ : max;
+    for (uint32_t k = 0; k < n; k++) dst[k] = buf_[k];
+    return n;
+  }
 
   void endWindow() {
     if (n_ < 8) return;

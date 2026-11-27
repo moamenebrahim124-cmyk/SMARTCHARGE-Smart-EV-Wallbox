@@ -30,6 +30,7 @@ PowerCalculator::Result PowerCalculator::compute(const float* v, const float* i,
   for (int k = 0; k < n; k++) {
     const double w = weight(k);
     const double vv = v[k] - mv, ii = i[k] - mi;
+    if (fabs(vv) > r.vpeak) r.vpeak = (float)fabs(vv);
     sv2 += w * vv * vv; si2 += w * ii * ii; svi += w * vv * ii;
   }
   r.vrms = sqrt(sv2 / sw);
@@ -45,11 +46,12 @@ PowerCalculator::Result PowerCalculator::compute(const float* v, const float* i,
   constexpr double kMinPeriodUs = 12000;
   bool armed = false;
   double firstT = -1, lastT = -1;
-  int crossings = 0;
+  int crossings = 0, crossingsRaw = 0;
   for (int k = 1; k < n; k++) {
     const float a = v[k - 1] - mv, b = v[k] - mv;
     if (a < -hyst) armed = true;
     if (armed && a < 0 && b >= 0) {
+      crossingsRaw++;
       const double frac = a / (a - b);
       const double t = tUs[k - 1] + frac * (double)(tUs[k] - tUs[k - 1]);
       if (lastT >= 0 && t - lastT < kMinPeriodUs) { armed = false; continue; }
@@ -60,6 +62,7 @@ PowerCalculator::Result PowerCalculator::compute(const float* v, const float* i,
     }
   }
   r.zeroCrossings = crossings;
+  r.rawZeroCrossings = crossingsRaw;
   if (crossings >= 3 && lastT > firstT) r.freqHz = (crossings - 1) / ((lastT - firstT) * 1e-6);
   return r;
 }

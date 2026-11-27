@@ -15,6 +15,7 @@
 #include "LoadManager.h"
 #include "StartGuard.h"
 #include "SwitchTiming.h"
+#include "GridPresence.h"
 #include "Records.h"
 #include "UndervoltagePolicy.h"
 #include "WeldedDetector.h"
@@ -160,7 +161,7 @@ class WallboxController {
   RfidState rfidState_ = RfidState::Ready;
   uint16_t faults_ = 0;
   bool grid_ = true;
-  int gridVotes_ = 0;
+  GridPresence gridPresence_{true};  // debounced mains presence (2 windows), see core/GridPresence.h
   int voltageRangeVotes_ = 0;  // + windows out of range / - windows in range (debounce)
   Measurement m_;
   uint32_t lastWindowMs_ = 0;      // last VALID window

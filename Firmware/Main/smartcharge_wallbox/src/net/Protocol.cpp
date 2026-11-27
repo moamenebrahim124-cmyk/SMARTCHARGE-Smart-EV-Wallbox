@@ -127,6 +127,9 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
     dv["state"] = chv::wire(static_cast<chv::State>(m.voltageState));
     dv["valid"] = m.voltageValid;
     dv["fault"] = (wb.faults() & F_VOLTAGE_SENSOR) != 0;
+    // fw 1.7.1: why the window is (not) mains; noise-equivalent volts only as a diagnostic.
+    dv["mains"] = chv::wire(static_cast<chv::MainsReason>(m.mainsReason));  // OK | BELOW_THRESHOLD | NO_50HZ | NOT_SINE
+    if (!isnan(m.vNoiseEquivalentV)) dv["noiseEquivalentV"] = roundf(m.vNoiseEquivalentV * 10) / 10.0f;
     di["state"] = chv::wire(static_cast<chv::State>(m.currentState));
     di["valid"] = m.currentValid;
     di["fault"] = (wb.faults() & F_CURRENT_SENSOR) != 0;

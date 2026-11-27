@@ -9,7 +9,7 @@
 
 #include <stdint.h>
 
-#define FW_VERSION        "1.7.0"  // 2026-11-26: contactor-coil interlock + commissioned profile + AI-origin gate (1.6.1: welded-contactor detection)
+#define FW_VERSION        "1.7.1"  // 2026-11-28: no false voltage without mains (mains-presence rule) (1.7.0: coil interlock, AI-origin gate)
 #define FW_BUILD          __DATE__ " " __TIME__
 #define PROTOCOL_VERSION  1
 

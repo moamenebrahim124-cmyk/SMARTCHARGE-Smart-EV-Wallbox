@@ -539,8 +539,9 @@ void WallboxController::processMeasurement(const Measurement& m) {
   // Grid presence from the voltage channel (debounced over 2 windows).
   // Without a valid voltage reading the grid state is unknown → keep it.
   if (m.voltageValid) {
-    gridVotes_ = m.gridPresent ? min(gridVotes_ + 1, 2) : max(gridVotes_ - 1, -2);
-    if (grid_ && gridVotes_ <= -2) {
+    // m.gridPresent is true only for real mains (fw 1.7.1 mains check), never for noise.
+    const GridEvent ge = gridPresence_.update(m.gridPresent);
+    if (ge == GridEvent::Lost) {
       grid_ = false;
       if (active_) endSession(SessionStatus::GridLoss, ChargingState::GridOff);
       contactor_.command(false);  // coil loses supply anyway
@@ -550,7 +551,7 @@ void WallboxController::processMeasurement(const Measurement& m) {
       state_ = ChargingState::GridOff;
       log("GRID_LOST", Severity::Critical, "Household grid power lost. EV charging stopped.");
       log("INFO", Severity::Warning, "Electronics backup active. EV outlet de-energized.");
-    } else if (!grid_ && gridVotes_ >= 2) {
+    } else if (ge == GridEvent::Restored) {
       grid_ = true;
       state_ = blockingFaults() ? ChargingState::Fault : ChargingState::Idle;
       log("GRID_RESTORED", Severity::Success,
