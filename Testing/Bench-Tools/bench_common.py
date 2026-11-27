@@ -24,7 +24,7 @@ _NOISE = re.compile(
     r"\s+\|\s+I_car pin\s+(?P<i>[\d.]+)\s+mV rms\s+\(max\s+(?P<imax>[\d.]+)\)\s+=\s+(?P<ia>[\d.]+)\s+A"
 )
 _METER = re.compile(
-    r"\[meter\]\s+(?P<ch>V|I_car)\s+GPIO(?P<pin>\d+)\s+(?P<raw>\S+)\s+state\s+(?P<state>\S+)\s+min\s+(?P<min>-?[\d.]+)\s+max\s+(?P<max>-?[\d.]+)"
+    r"\[meter\]\s+(?P<ch>V|I_car|I_house)\s+GPIO(?P<pin>\d+)\s+(?P<raw>\S+)\s+state\s+(?P<state>\S+)\s+min\s+(?P<min>-?[\d.]+)\s+max\s+(?P<max>-?[\d.]+)"
     r"\s+mean\s+(?P<mean>-?[\d.]+)\s+mV\s+ac\s+(?P<ac>[\d.nan]+)\s+mV rms\s+->\s+(?P<val>[-\d.nan]+)\s+(?P<unit>[VA])\s+factor\s+(?P<factor>[\d.]+)"
     r"\s+\((?P<cal>[A-Z_]+)\)"
 )
@@ -46,7 +46,7 @@ def parse_noise(text: str) -> dict | None:
 
 
 def parse_meter(text: str) -> list[dict]:
-    """All `[meter] V|I_car GPIOx …` lines as dicts (values in mV / V / A)."""
+    """All `[meter] V|I_car|I_house GPIOx …` lines as dicts (values in mV / V / A)."""
     out = []
     for m in _METER.finditer(text):
         g = m.groupdict()

@@ -211,9 +211,10 @@ static void noisePump() {
 // Guarded calibration: refuse unless the channel signal is clean.
 static void calGuarded(const String& key, bool fromRef, float x) {
   AdcChannel* c = calChannel(key);
-  if (!c || key == "i2") {
-    Serial.println(key == "v" ? "ERR cal v: no voltage sensor installed (VOLTAGE_SENSOR_INSTALLED=0)"
-                              : "ERR cal: channel must be v or i1");
+  if (!c) {
+    Serial.println(key == "v"    ? "ERR cal v: no voltage sensor installed (VOLTAGE_SENSOR_INSTALLED=0)"
+                   : key == "i2" ? "ERR cal i2: house CT not installed (HOUSE_CT_INSTALLED=0)"
+                                 : "ERR cal: channel must be v, i1 or i2");
     return;
   }
   const bool isV = key == "v";
@@ -230,7 +231,8 @@ static void calGuarded(const String& key, bool fromRef, float x) {
   }
   const float factor = fromRef ? x * 1000.0f / s.acRmsMv : x;
   // Plausibility of the factor itself (typo guard).
-  const float nominalI = cfg::ctNominalAPerV(currentSensor.ctModel());
+  // i1: the configured EV CT model; i2 (house main CT): SCT-013-100 nominal 100 A/V.
+  const float nominalI = key == "i2" ? cfg::kHouseCtNominalAPerV : cfg::ctNominalAPerV(currentSensor.ctModel());
   const float lo = isV ? 200.0f : nominalI * 0.5f, hi = isV ? 3000.0f : nominalI * 1.5f;
   if (!(factor >= lo && factor <= hi)) {
     Serial.printf("ERR cal %s refused: factor %.3f outside plausible %.0f-%.0f%s\n", key.c_str(), factor, lo, hi,
@@ -308,7 +310,7 @@ bool meterCalCommand(const String* t, int n) {
                   currentSensor.channel().calibrated() ? " - a reference factor overrides the nominal scale" : "");
     return true;
   }
-  if (a == "v" || a == "i1") {
+  if (a == "v" || a == "i1" || a == "i2") {  // all guarded (i2 = house CT, HOUSE_CT_INSTALLED=1 only)
     if (n >= 4 && t[2] == "ref") {
       calGuarded(a, true, t[3].toFloat());
       return true;
@@ -318,10 +320,6 @@ bool meterCalCommand(const String* t, int n) {
       return true;
     }
     return false;
-  }
-  if (a == "i2" && n >= 3) {  // house CT (not installed in the default build): unguarded, as before
-    if (!meterSetCal(a, t[2].toFloat())) Serial.println("ERR cal i2: house CT not installed");
-    return true;
   }
   return false;
 }

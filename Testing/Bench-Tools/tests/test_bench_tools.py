@@ -120,3 +120,10 @@ def test_soak_summary():
     assert soak_logger.summarize(rows)["verdict"] == "FAIL"
     assert "OVERCURRENT" in soak_logger.markdown(soak_logger.summarize(rows), "test")
 
+
+def test_house_ct_rows_are_parsed():
+    line = ("[meter] I_house GPIO36 OK                     state OK                    min   1600 max   1720 mean  1660.0 mV  "
+            "ac  150.00 mV rms ->    15.00 A  factor 100.000 (REFERENCE)\n")
+    rows = cal_current.current_rows(line, "i2")
+    assert len(rows) == 1 and rows[0]["pin"] == 36 and rows[0]["value"] == 15.0
+    assert cal_current.current_rows(line, "i1") == []

@@ -4,6 +4,7 @@ usage:
   python cal_current.py                     interactive; asks for the clamp-meter reading
   python cal_current.py --clamp 9.12        reading given on the command line (still asks to confirm)
   python cal_current.py --verify-only       compare only, never write a calibration
+  python cal_current.py --channel i2        HOUSE CT on GPIO36 (only with HOUSE_CT_INSTALLED=1 firmware)
 
 How the load must be connected
   A resistive load (e.g. a 2 kW heater, ~9 A) must flow through ONE conductor inside the
@@ -33,8 +34,11 @@ TOLERANCE_PCT = 5.0
 NOMINAL_A_PER_V = 100.0  # SCT-013-100 "100A/1V"
 
 
-def current_rows(text: str) -> list[dict]:
-    return [r for r in bc.parse_meter(text) if r["channel"] == "I_car"]
+CHANNEL_NAME = {"i1": "I_car", "i2": "I_house"}
+
+
+def current_rows(text: str, channel: str = "i1") -> list[dict]:
+    return [r for r in bc.parse_meter(text) if r["channel"] == CHANNEL_NAME[channel]]
 
 
 def proposed_factor(ac_mv: list[float], clamp_a: float) -> float:
@@ -62,6 +66,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--clamp", type=float, help="clamp-meter reading, A RMS")
     ap.add_argument("--verify-only", action="store_true")
+    ap.add_argument("--channel", choices=["i1", "i2"], default="i1", help="i1 = EV CT (GPIO34), i2 = house CT (GPIO36)")
     a = ap.parse_args()
 
     out = bc.results_dir("cal_current")
@@ -69,7 +74,7 @@ def main() -> int:
     try:
         thr = bc.command("cal thr ?", 2, port)
         before = "".join(bc.command("meter", 2, port) for _ in range(5))
-        rows = [r for r in current_rows(before) if r["state"] in ("OK", "NO_LOAD", "BELOW_NOISE_FLOOR")]
+        rows = [r for r in current_rows(before, a.channel) if r["state"] in ("OK", "NO_LOAD", "BELOW_NOISE_FLOOR")]
         if len(rows) < 3:
             bc.say("NO DATA: current channel not valid (check the CT plug).")
             (out / "console.log").write_text(thr + before, encoding="utf-8")
@@ -95,11 +100,11 @@ def main() -> int:
             if not plausible_factor(f_new):
                 bc.say("ABORT: proposed factor outside 50-150 A/V - check the clamp position / reading.")
                 return 2
-            if input(f"Write `cal i1 ref {clamp}` to the wallbox? type 'yes': ").strip().lower() == "yes":
-                resp = bc.command(f"cal i1 ref {clamp}", 3, port)
+            if input(f"Write `cal {a.channel} ref {clamp}` to the wallbox? type 'yes': ").strip().lower() == "yes":
+                resp = bc.command(f"cal {a.channel} ref {clamp}", 3, port)
                 bc.say(resp.strip().splitlines()[0] if resp.strip() else "(no response)")
                 after = "".join(bc.command("meter", 2, port) for _ in range(5))
-                rows_a = current_rows(after)
+                rows_a = current_rows(after, a.channel)
                 if rows_a:
                     shown_a = statistics.mean(r["value"] for r in rows_a)
                     result |= {"shown_after_a": shown_a, "error_after_pct": bc.pct_error(shown_a, clamp),
