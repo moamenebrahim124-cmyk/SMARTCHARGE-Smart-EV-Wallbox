@@ -31,7 +31,7 @@ Noise-equivalent volts kept only as diagnostic `sensors.detail.voltage.noiseEqui
 Flash: 4 regions verified; settings unchanged (93/93 NVS entries). Boot: `[relay] init GPIO12 driven LOW`, `fw 1.7.1`,
 `RELAY … HW DISABLED`; `[meter] V … state NO_AC … 262 mV rms -> 220 V` followed by
 `NO AC (mains check: NO_50HZ): the value above is pin noise x factor, reported as 0 V`; `[stat] … V=0.0`;
-`GRID_LOST`; `[ui] screen NO_GRID` (TFT text now "No AC - no mains"). TFT / app: owner confirmation pending.
+`GRID_LOST`; `[ui] screen NO_GRID` (TFT text now "No AC - no mains"). **Owner confirmed (2026-11-28): TFT and app both show "No AC".**
 
 ## 6. Hardware recommendation (from these numbers)
 1. **Adapter ripple (100 Hz) on the ZMPT supply** — filter the ZMPT101B VCC locally: 10 Ω series + 100 µF electrolytic
