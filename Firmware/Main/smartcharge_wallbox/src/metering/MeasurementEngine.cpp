@@ -109,7 +109,11 @@ void MeasurementEngine::run() {
       despike(gI, cfg::kWindowSamples);
       if (hs_) despike(gH, cfg::kWindowSamples);
     }
-    const auto r = PowerCalculator::compute(gV, gI, gT, cfg::kWindowSamples);
+    // CT_NOISE_FILTER: RMS / power over the largest whole number of mains periods.
+    const int nCalc = (CT_NOISE_FILTER && real) ? ctnf::wholeCycleCount(gT, cfg::kWindowSamples, lastFreqHz_)
+                                                : (int)cfg::kWindowSamples;
+    const auto r = PowerCalculator::compute(gV, gI, gT, nCalc);
+    if (r.freqHz >= 45.0f && r.freqHz <= 55.0f) lastFreqHz_ = r.freqHz;
 
     // Per-channel validity (metering/ChannelValidity.h). A fault in one
     // channel never hides the other; nothing invalid is turned into a value.
@@ -138,10 +142,30 @@ void MeasurementEngine::run() {
     float watts = r.activeW;
     if (chv::valid(iSt)) {
       float irms = r.irms;
+#if CT_NOISE_FILTER
+      if (real) {
+        // Boot auto-zero (coil OFF: >= 30 s minimum OFF time after any reset).
+        zero_.add(iMean, r.irms);
+        m.ctBiasDrift = zero_.biasDrift(iMean);
+        const ctnf::Corrected c = ctnf::correct(irms, zero_.noiseA(), iCutoffA_);
+        irms = c.a;
+        carFilter_.apply(irms, watts, ctnf::deadbandA(zero_.noiseA(), iCutoffA_));
+        if (!(irms > 0.0f)) watts = 0.0f;
+      } else if (irms < 0.08f) {
+        irms = 0.0f;
+      }
+#else
       if (real) carFilter_.apply(irms, watts, iCutoffA_);
       else if (irms < 0.08f) irms = 0.0f;  // simulated CT noise floor
+#endif
       m.currentA = irms;
       iSt = chv::finishCurrent(iSt, irms);
+#if CT_NOISE_FILTER
+      if (real && iSt == chv::State::NoLoad) {
+        iSt = chv::State::BelowNoiseFloor;  // 0 A used internally, never shown as measured
+        m.currentBelowNoiseFloor = true;
+      }
+#endif
     } else {
       carFilter_.reset();
     }

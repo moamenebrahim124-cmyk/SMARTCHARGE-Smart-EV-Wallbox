@@ -33,6 +33,10 @@ enum ChannelState {
 
   /// No sensor fitted on this channel (fw 1.7.0 build config): no value, not a fault.
   notInstalled('NOT_INSTALLED', false, 'Not installed', 'غير مركّب'),
+
+  /// CT_NOISE_FILTER: current below the measured CT noise floor — treated as no load,
+  /// never shown as a measured value (firmware sends currentA = null).
+  belowNoiseFloor('BELOW_NOISE_FLOOR', true, 'Below noise floor', 'أقل من مستوى الضوضاء'),
   unknown('UNKNOWN', false, 'Unknown', 'غير معروف');
 
   const ChannelState(this.wire, this.valid, this.labelEn, this.labelAr);

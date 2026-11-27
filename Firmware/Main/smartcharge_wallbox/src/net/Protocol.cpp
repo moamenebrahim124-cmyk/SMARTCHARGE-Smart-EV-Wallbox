@@ -135,8 +135,15 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
 
   JsonObject mm = doc["measurements"].to<JsonObject>();
   setNum(mm, "voltageV", m.voltageV, 1);
-  setNum(mm, "currentA", m.currentA, 2);
-  setNum(mm, "powerW", m.powerW, 1);
+  // CT_NOISE_FILTER: a reading below the measured noise floor is never shown as a value.
+  if (m.currentBelowNoiseFloor) {
+    mm["currentA"] = nullptr;
+    mm["powerW"] = nullptr;
+    mm["currentBelowNoiseFloor"] = true;
+  } else {
+    setNum(mm, "currentA", m.currentA, 2);
+    setNum(mm, "powerW", m.powerW, 1);
+  }
   if (VOLTAGE_MEASURED) mm["energyWh"] = roundf(wb.energyWh() * 10) / 10.0f;
   else mm["energyWh"] = nullptr;  // energy needs voltage: unavailable without a voltage sensor
   setNum(mm, "frequencyHz", m.frequencyHz, 2);

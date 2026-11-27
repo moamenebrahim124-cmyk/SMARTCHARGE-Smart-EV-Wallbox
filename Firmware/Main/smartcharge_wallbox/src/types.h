@@ -155,6 +155,10 @@ struct Measurement {
   // INSTALLED channel valid. Without a voltage sensor = the current channel valid.
   bool supervisionValid = false;
   bool voltageInstalled = true;
+  // CT_NOISE_FILTER: current below the measured noise floor (0 A used internally,
+  // never reported as a measured value) and CT bias far from the boot zero.
+  bool currentBelowNoiseFloor = false;
+  bool ctBiasDrift = false;
   bool sensorFault = false;     // aggregate: either channel fault (debounced, real sensors)
   bool voltageFault = false;    // voltage channel: sustained invalid (debounced) / simulated failure
   bool currentFault = false;    // current channel: sustained invalid (debounced) / simulated failure

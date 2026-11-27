@@ -1,0 +1,52 @@
+2026-11-27 01:30:39
+{"v":1,"type":"telemetry","seq":1,"ts":1795735838,"device":{"id":"WB-001","name":"Garage Wallbox","fw":"1.7.0","rssi":-55,"uptimeS":112,"bootId":"4c38b21f","source":"REAL","hw":{"measurement":"REAL","voltageSensor":"ZMPT101B","contactor":"SIMULATED","rfid":"MFRC522","relay":"DISABLED","relayOutput":"OFF","relayBlock":"HW_DISABLED","currentCal":"NOMINAL"},"config":{"currentLimitA":20,"autoStopWh":0,"ct":"SCT-013-100","undervoltage":{"stopBelowV":195,"stopAfterS":10,"resumeAtV":200,"resumeAfterS":30,"protectorTripV":190},"overvoltageV":253},"stack":{"unit":"bytes free (min since boot)","anomaly":{"free":5000,"size":6144},"metering":{"free":4892,"size":6144},"cloud":{"free":7936,"size":12288},"rfid":{"free":3008,"size":4096},"loop":{"free":5548,"size":8192}}},"power":{"grid":false,"gridMeasured":true,"backup":false,"undervoltage":{"state":"OK","phase":"OK","pausedByUV":false,"sinceS":112}},"charging":{"state":"GRID_OFF","contactor":"OPEN","rfid":"READY","faults":[]},"sensors":{"voltage":"OK","current":"OK","powerValid":true,"detail":{"voltage":{"state":"NO_AC","valid":true,"fault":false,"minMv":1722,"maxMv":1822,"meanMv":1760.5,"acRmsMv":9.41,"factor":840.2,"cal":"REFERENCE","pin":35,"sensor":"ZMPT101B","noAcBelowV":100},"current":{"state":"OK","valid":true,"fault":false,"minMv":1628,"maxMv":1704,"meanMv":1661.5,"acRmsMv":16.35,"factor":100,"cal":"NOMINAL","pin":34,"sensor":"SCT-013","model":"SCT-013-100","nominalAPerV":100,"noiseCutoffA":1}}},"measurements":{"voltageV":0,"currentA":1.55,"powerW":0,"energyWh":0,"frequencyHz":null,"powerFactor":null},"loadManagement":{"state":"DISABLED","houseCurrentA":null,"limitA":40,"resumeBelowA":20,"source":"NONE","pausedByLM":false,"reason":"House CT not installed - load management DISABLED (no house sen"},"anomaly":{"model":"anomaly-v2.0.0-egypt-evonly","label":"MODEL: PUBLIC+SYNTHETIC+MODELED-EGYPT DATA","source":"SIM","labels":["MODEL: PUBLIC+SYNTHETIC+MODELED-EGYPT DATA","SIMULATED"],"advisory":true,"running":true,"frames":111,"score":0,"class":"normal","warn":false,"consecutive":0,"warnings":0,"flags":[],"autoPause":false,"pauseRequests":0,"simExpected":"normal","features":{"v":232,"iEv":0,"iHouse":13.94,"pf":0,"stdI10":0,"rangeI10":0,"slopeVi10":0,"itrend60":0,"contactor":0},"stepUs":216,"stackFreeBytes":5000},"link":{"state":"ONLINE","remoteCommands":true,"sinceS":112,"outages":0,"buffer":{"samples":0,"capacity":120,"bytes":1920,"intervalS":15,"endedSessions":0}},"session":null}
+[meter] V       GPIO35 OK                     state NO_AC                 min   1735 max   1793 mean  1760.4 mV  ac   9.21 mV rms ->     7.73 V  factor 840.200 (REFERENCE)
+[meter] I_car   GPIO34 OK                     state OK                    min   1577 max   1729 mean  1661.5 mV  ac  22.04 mV rms ->     2.20 A  factor 100.000 (NOMINAL)
+[meter] I_house not installed (HOUSE_CT_INSTALLED=0) - value UNAVAILABLE
+[meter] CT model SCT-013-100 nominal 100 A/V (1 V rms = 100 A), i1 NOMINAL
+[meter] thresholds: no-AC below 100.0 V, current noise cut-off 1.00 A (persistence 3 windows); grid present >= 150 V
+[meter] current calibration: NOMINAL (uncalibrated) - verify with a known load (`cal i1 ref <A>`)
+[meter] V       GPIO35 OK                     state NO_AC                 min   1732 max   1843 mean  1760.9 mV  ac  10.23 mV rms ->     8.60 V  factor 840.200 (REFERENCE)
+[meter] I_car   GPIO34 OK                     state OK                    min   1602 max   1709 mean  1660.4 mV  ac  17.23 mV rms ->     1.72 A  factor 100.000 (NOMINAL)
+[meter] I_house not installed (HOUSE_CT_INSTALLED=0) - value UNAVAILABLE
+[meter] CT model SCT-013-100 nominal 100 A/V (1 V rms = 100 A), i1 NOMINAL
+[meter] thresholds: no-AC below 100.0 V, current noise cut-off 1.00 A (persistence 3 windows); grid present >= 150 V
+[meter] current calibration: NOMINAL (uncalibrated) - verify with a known load (`cal i1 ref <A>`)
+[meter] V       GPIO35 OK                     state NO_AC                 min   1735 max   1795 mean  1760.2 mV  ac   9.59 mV rms ->     8.06 V  factor 840.200 (REFERENCE)
+[meter] I_car   GPIO34 OK                     state OK                    min   1624 max   1700 mean  1662.1 mV  ac  16.08 mV rms ->     1.61 A  factor 100.000 (NOMINAL)
+[meter] I_house not installed (HOUSE_CT_INSTALLED=0) - value UNAVAILABLE
+[meter] CT model SCT-013-100 nominal 100 A/V (1 V rms = 100 A), i1 NOMINAL
+[meter] thresholds: no-AC below 100.0 V, current noise cut-off 1.00 A (persistence 3 windows); grid present >= 150 V
+[meter] current calibration: NOMINAL (uncalibrated) - verify with a known load (`cal i1 ref <A>`)
+[stat] coil out=OFF block=HW_DISABLED guardTrips=0
+[stat] ip=x.x.x.x state=GRID_OFF grid=0 backup=0 contactor=OPEN relay=OFF gpio12=0 V=0.0 I=1.57 P=0 E=0.0Wh f=nan pf=nan Ihouse=nan faults=0x00 ws=0 heap=48220 win=463 drop=5 inv=0
+[anomaly] src=SIM frames=119 score=0.00 class=normal flags=0x00 warn=0 warnings=0 stepUs=218
+[stat] stackFree anomaly=5000/6144 metering=4892/6144 cloud=7936/12288 rfid=3008/4096 loop=5084/8192 B
+[stat] uv=OK pausedByUV=0 link=ONLINE remoteCmds=ON buffer=0/120
+[noise] capturing 30 s - NO load on the CT; mains OFF for the voltage floor...
+[stat] coil out=OFF block=HW_DISABLED guardTrips=0
+[stat] ip=x.x.x.x state=GRID_OFF grid=0 backup=0 contactor=OPEN relay=OFF gpio12=0 V=0.0 I=1.63 P=0 E=0.0Wh f=nan pf=nan Ihouse=nan faults=0x00 ws=0 heap=113432 win=503 drop=5 inv=0
+[anomaly] src=SIM frames=129 score=0.00 class=normal flags=0x00 warn=0 warnings=0 stepUs=124
+[stat] stackFree anomaly=5000/6144 metering=4892/6144 cloud=7936/12288 rfid=3008/4096 loop=5084/8192 B
+[stat] uv=OK pausedByUV=0 link=ONLINE remoteCmds=ON buffer=0/120
+[stat] coil out=OFF block=HW_DISABLED guardTrips=0
+[stat] ip=x.x.x.x state=GRID_OFF grid=0 backup=0 contactor=OPEN relay=OFF gpio12=0 V=0.0 I=1.84 P=0 E=0.0Wh f=nan pf=nan Ihouse=nan faults=0x00 ws=0 heap=113432 win=543 drop=5 inv=0
+[anomaly] src=SIM frames=139 score=0.00 class=normal flags=0x00 warn=0 warnings=0 stepUs=214
+[stat] stackFree anomaly=5000/6144 metering=4892/6144 cloud=7760/12288 rfid=3008/4096 loop=5084/8192 B
+[stat] uv=OK pausedByUV=0 link=ONLINE remoteCmds=ON buffer=0/120
+[stat] coil out=OFF block=HW_DISABLED guardTrips=0
+[stat] ip=x.x.x.x state=GRID_OFF grid=0 backup=0 contactor=OPEN relay=OFF gpio12=0 V=0.0 I=1.83 P=0 E=0.0Wh f=nan pf=nan Ihouse=nan faults=0x00 ws=0 heap=48172 win=582 drop=5 inv=0
+[anomaly] src=SIM frames=149 score=0.00 class=normal flags=0x00 warn=0 warnings=0 stepUs=214
+[stat] stackFree anomaly=5000/6144 metering=4892/6144 cloud=7760/12288 rfid=3008/4096 loop=5084/8192 B
+[stat] uv=OK pausedByUV=0 link=ONLINE remoteCmds=ON buffer=0/120
+[noise] 120 windows. V pin 13.83 mV rms (max 50.34) = 11.6 V | I_car pin 24.28 mV rms (max 88.81) = 2.43 A
+[noise] suggested: cal thr noac 35   (3x V noise, max 149 V)
+[noise] suggested: cal thr inoise 7.28   (3x I noise; valid only if NO current flowed)
+[noise] WARNING: I noise 24.3 mV rms is too high for a usable cut-off (max 3.0 A). Fix grounding/wiring (star ground, short shielded CT lead) before calibrating current.
+[noise] measured floors saved to NVS (vnoise / inoise); thresholds NOT changed - use `cal thr ...`
+[stat] coil out=OFF block=HW_DISABLED guardTrips=0
+[stat] ip=x.x.x.x state=GRID_OFF grid=0 backup=0 contactor=OPEN relay=OFF gpio12=0 V=0.0 I=3.27 P=0 E=0.0Wh f=nan pf=nan Ihouse=nan faults=0x00 ws=0 heap=113432 win=622 drop=5 inv=0
+[anomaly] src=SIM frames=159 score=0.00 class=normal flags=0x00 warn=0 warnings=0 stepUs=205
+[stat] stackFree anomaly=5000/6144 metering=4892/6144 cloud=7760/12288 rfid=3008/4096 loop=5084/8192 B
+[stat] uv=OK pausedByUV=0 link=ONLINE remoteCmds=ON buffer=0/120
+[cal] thresholds: noac 100.0 V (default) | inoise 1.00 A (set) | measured noise V 13.83 mV, I 24.28 mV (nan = not captured)

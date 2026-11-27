@@ -30,6 +30,7 @@ expect fail "commissioned profile with simulated meter"               -DRELAY_HW
 expect fail "commissioned profile with simulated RFID"                -DRELAY_HW_DISABLED=0 -DMAINS_COMMISSIONED=1 -DHW_CHECKLIST_SIGNED=1 -DRFID_BACKEND=0
 expect fail "commissioned profile with relay still disabled"          -DMAINS_COMMISSIONED=1 -DHW_CHECKLIST_SIGNED=1
 expect fail "DEMO and commissioned together"                          -DRELAY_HW_DISABLED=0 -DDEMO_MODE=1 -DMAINS_COMMISSIONED=1 -DHW_CHECKLIST_SIGNED=1
+expect ok   "CT noise filter build (CT_NOISE_FILTER=1, not the default)"  -DCT_NOISE_FILTER=1
 
 # Source-level isolation: only RelayController writes the relay pin, and the
 # relay-live builds carry no simulation hooks / meter test injection.
@@ -45,6 +46,7 @@ src_check "house sim refused in relay-live builds" grep -q 'n >= 3 && t\[1\] == 
 src_check "relay-live feedback is inferred from the coil output (not the simulated plant)" grep -q "return relay_.outputHigh(); }  // INFERRED" "$SRC/hal/RelayContactor.h"
 src_check "default build: ZMPT101B installed (owner-confirmed 2026-11-26)" grep -q "^#define VOLTAGE_SENSOR_INSTALLED 1$" "$SRC/config.h"
 src_check "commissioned build stops the session cleanly before the coil backstop" grep -q "kCommissionedMaxSessionMs) {" "$SRC/core/WallboxController.cpp"
+src_check "CT noise filter disabled by default" grep -q "^#define CT_NOISE_FILTER 0$" "$SRC/config.h"
 src_check "AI-origin gate present in the command dispatcher" grep -q "origin::refuse(id, cmd)" "$SRC/net/Protocol.cpp"
 
 echo

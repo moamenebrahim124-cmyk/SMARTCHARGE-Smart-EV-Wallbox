@@ -43,9 +43,12 @@ enum class State : uint8_t {
   FreqOut,
   Error,
   NotInstalled,  // no sensor fitted on this channel (build config): no value, no fault
+  BelowNoiseFloor,  // current below the measured CT noise floor (CT_NOISE_FILTER): used as 0 A, never shown as measured
 };
 
-inline bool valid(State s) { return s == State::Ok || s == State::NoAc || s == State::NoLoad; }
+inline bool valid(State s) {
+  return s == State::Ok || s == State::NoAc || s == State::NoLoad || s == State::BelowNoiseFloor;
+}
 
 inline const char* wire(State s) {
   switch (s) {
@@ -61,6 +64,7 @@ inline const char* wire(State s) {
     case State::FreqOut: return "FREQ_OUT_OF_RANGE";
     case State::Error: return "SENSOR_ERROR";
     case State::NotInstalled: return "NOT_INSTALLED";
+    case State::BelowNoiseFloor: return "BELOW_NOISE_FLOOR";
   }
   return "UNKNOWN";
 }

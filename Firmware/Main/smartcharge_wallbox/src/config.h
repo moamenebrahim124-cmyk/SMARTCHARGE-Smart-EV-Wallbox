@@ -44,6 +44,17 @@
 #define METER_BACKEND METER_ADC
 #endif
 
+// CT noise-floor handling (metering/CtNoiseFloor.h), real sensors only:
+//   0 (default) — unchanged behaviour (per-window DC removal, 1.0 A cut-off + persistence).
+//   1           — RMS over whole mains cycles; boot auto-zero of the CT offset and
+//                 noise floor (first 20 windows, coil OFF); quadrature noise subtraction;
+//                 values below max(cut-off, 1.5 x noise) reported BELOW_NOISE_FLOOR
+//                 (0 A internally, telemetry currentA = null, never shown as measured).
+// Wiring is still the real fix: target < 4 mV RMS pin noise (tools/noise_capture.py).
+#ifndef CT_NOISE_FILTER
+#define CT_NOISE_FILTER 0
+#endif
+
 // Voltage sensor (ZMPT101B on GPIO35). Owner-confirmed 2026-11-26: the ZMPT101B
 // IS installed and calibrated (reference factor 840.2, Delivery/21_Calibration_Report.md).
 //   1 (default) — ZMPT101B fitted: voltage, grid presence (>= 150 V), power,

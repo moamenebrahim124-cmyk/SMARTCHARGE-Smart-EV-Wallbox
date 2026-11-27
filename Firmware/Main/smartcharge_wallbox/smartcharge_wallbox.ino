@@ -143,6 +143,12 @@ void meterReport() {
                 currentSensor.channel().calSource());
   Serial.printf("[meter] thresholds: no-AC below %.1f V, current noise cut-off %.2f A (persistence %d windows); grid present >= %.0f V\n",
                 metering.noAcBelowV(), metering.currentCutoffA(), cfg::kCtPersistWindows, cfg::kGridPresentVrms);
+  if (MeasurementEngine::noiseFilterEnabled())
+    Serial.printf("[meter] CT noise filter ON: boot zero %s, offset %.1f mV, noise floor %.2f A, deadband %.2f A%s\n",
+                  ctnf::wire(metering.zeroState()), metering.zeroOffsetMv(), metering.noiseFloorA(), metering.deadbandA(),
+                  m.currentBelowNoiseFloor ? " - current BELOW NOISE FLOOR (not a measured value)" : "");
+  else
+    Serial.println("[meter] CT noise filter OFF (CT_NOISE_FILTER=0)");
   if (VOLTAGE_SENSOR_INSTALLED && !voltageSensor.channel().verified())
     Serial.println("[meter] voltage calibration: PENDING PHYSICAL VERIFICATION (factor not set by the guarded `cal v` command)");
   if (!currentSensor.channel().calibrated())
@@ -346,6 +352,15 @@ void sensorDetailTelemetry(JsonObject v, JsonObject i) {
   i["model"] = currentSensor.ctModel();
   i["nominalAPerV"] = cfg::ctNominalAPerV(currentSensor.ctModel());
   i["noiseCutoffA"] = metering.currentCutoffA();
+  if (MeasurementEngine::noiseFilterEnabled()) {  // CT_NOISE_FILTER=1 (metering/CtNoiseFloor.h)
+    JsonObject nf = i["noiseFilter"].to<JsonObject>();
+    nf["zero"] = ctnf::wire(metering.zeroState());  // COLLECTING | OK | REJECTED_HIGH
+    if (!isnan(metering.zeroOffsetMv())) nf["zeroOffsetMv"] = roundf(metering.zeroOffsetMv() * 10) / 10.0f;
+    if (!isnan(metering.noiseFloorA())) nf["noiseFloorA"] = roundf(metering.noiseFloorA() * 100) / 100.0f;
+    nf["deadbandA"] = roundf(metering.deadbandA() * 100) / 100.0f;
+    nf["belowNoiseFloor"] = metering.latest().currentBelowNoiseFloor;
+    nf["biasDrift"] = metering.latest().ctBiasDrift;
+  }
 }
 // Bench fault injection: `meter test vscale <x>` | `meter test force <v|i1> <mid|clip|flat>` |
 // `meter test off`. Only in RELAY_HW_DISABLED builds; not persisted.
