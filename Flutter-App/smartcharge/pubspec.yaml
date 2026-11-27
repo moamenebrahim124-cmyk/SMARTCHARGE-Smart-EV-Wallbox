@@ -1,7 +1,7 @@
 name: smartcharge
 description: "SmartCharge — monitoring and control app for the ESP32 smart EV wallbox."
 publish_to: 'none'
-version: 1.7.0+9
+version: 1.8.0+10
 
 environment:
   sdk: ^3.13.4
