@@ -8,6 +8,7 @@
 bool meterCurrentCalibrated();  // smartcharge_wallbox.ino: car CT factor from a reference reading?
 bool relayOutputHigh();          // smartcharge_wallbox.ino: actual coil-driver pin level
 const char* relayBlockReason();  // smartcharge_wallbox.ino: coil interlock reason (NONE while ON)
+uint32_t relayGuardTrips();      // smartcharge_wallbox.ino: esp_timer coil-guard trips since boot (v1.8.0)
 void anomalyTelemetry(JsonObject o);  // smartcharge_wallbox.ino: edge-AI anomaly block (Run 3, advisory)
 void stackTelemetry(JsonObject o);    // smartcharge_wallbox.ino: task stack high-water marks (Run 6)
 // smartcharge_wallbox.ino: per-sensor pin statistics, calibration provenance,
@@ -60,11 +61,13 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
   hw["measurement"] = METER_BACKEND == METER_ADC ? "REAL" : "SIMULATED";
   hw["voltageSensor"] = METER_BACKEND != METER_ADC ? "SIMULATED" : (VOLTAGE_SENSOR_INSTALLED ? "ZMPT101B" : "NOT_INSTALLED");
   hw["contactor"] = RELAY_LIVE ? "INFERRED" : (HW_SIMULATED ? "SIMULATED" : "REAL");  // no aux contact
-  if (DEMO_MODE) d["demo"] = true;  // DEMO build: no load connected, 60 s auto-stop
+  if (DEMO_MODE) d["demo"] = true;  // v1.8.0 no-load contactor test build: outputs empty, NOT an EV charger, 60 s auto-stop
+  d["product"] = FW_PRODUCT;
   hw["rfid"] = RFID_BACKEND == RFID_MFRC522 ? "MFRC522" : "SIMULATED";
   hw["relay"] = RELAY_HW_DISABLED ? "DISABLED" : (DEMO_MODE ? "GPIO12_DEMO" : "GPIO12");  // DISABLED: GPIO12 held LOW
   // Actual coil-driver output (software-reported pin level) and why it is OFF.
   hw["relayOutput"] = ::relayOutputHigh() ? "ON" : "OFF";
+  hw["guardTrips"] = ::relayGuardTrips();  // v1.8.0: must stay 0 in normal operation
   hw["relayBlock"] = ::relayBlockReason();  // NONE | HW_DISABLED | LOGIC_OFF | FAULT | HEARTBEAT_LOST | ...
   if (METER_BACKEND == METER_ADC) hw["currentCal"] = ::meterCurrentCalibrated() ? "REFERENCE" : "NOMINAL";
   JsonObject conf = d["config"].to<JsonObject>();

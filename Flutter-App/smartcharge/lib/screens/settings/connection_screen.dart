@@ -48,7 +48,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   bool get _valid {
     if (_mode == ConnectionMode.simulator) return true;
     if (_mode == ConnectionMode.remote) {
-      return Uri.tryParse(_cloudUrl.text.trim())?.scheme == 'https' && _s.cloudToken != null;
+      return isAllowedCloudUri(Uri.tryParse(_cloudUrl.text.trim())) && _s.cloudToken != null;
     }
     final port = int.tryParse(_port.text);
     return _host.text.trim().isNotEmpty && port != null && port > 0 && port < 65536;
@@ -73,7 +73,9 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     });
     try {
       final url = Uri.parse(_cloudUrl.text.trim());
-      if (url.scheme != 'https') throw StateError('The cloud address must start with https://');
+      if (!isAllowedCloudUri(url)) {
+        throw StateError('Use https://… (internet backend) or http://<laptop IP>:8787 (demo backend on the same Wi-Fi).');
+      }
       final r = await RemoteWallboxService.pair(createCloudHttp(), url, _pairCode.text);
       _s
         ..cloudUrl = _cloudUrl.text
@@ -83,7 +85,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     } on StateError catch (e) {
       _pairMessage = e.message;
     } catch (_) {
-      _pairMessage = 'No connection to the cloud relay. Check the internet connection and the address.';
+      _pairMessage = 'No connection to the backend. Check the address, that the phone is on the same Wi-Fi as the laptop, and that start_demo.bat is running.';
     }
     if (mounted) setState(() => _pairing = false);
   }
@@ -95,7 +97,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       TextField(
         controller: _cloudUrl,
         keyboardType: TextInputType.url,
-        decoration: InputDecoration(labelText: context.trs('Cloud address (https://…)')),
+        decoration: InputDecoration(labelText: context.trs('Backend address (https://… or http://<laptop IP>:8787)')),
         onChanged: (_) => setState(() {}),
       ),
       const SectionHeader('Pairing'),

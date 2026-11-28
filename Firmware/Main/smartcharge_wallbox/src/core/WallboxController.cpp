@@ -124,6 +124,7 @@ Reject WallboxController::startCharging(const char* authId) {
   openSession();
   contactor_.command(true);  // simulated: no GPIO is driven
   state_ = ChargingState::Charging;
+  startedMs_ = millis();  // v1.8.0: card-stop hold-off
   log("CHARGING_STARTED", Severity::Success, "Charging started.");
   return Reject::None;
 }
@@ -404,6 +405,12 @@ void WallboxController::handleScan(const RfidScan& scan) {
   }
   // Local stop without the app: the card that started the session stops it.
   if (state_ == ChargingState::Charging || state_ == ChargingState::Paused) {
+    // v1.8.0: one physical tap can be read twice (the card is still on the reader when the
+    // 1.2 s verification ends). A stop tap within kCardStopHoldoffMs of START is ignored.
+    if (state_ == ChargingState::Charging && !elapsedMoreThan(millis(), startedMs_, cfg::kCardStopHoldoffMs)) {
+      Serial.printf("[rfid] card %s ignored: stop hold-off (%lu ms after START)\n", masked, (unsigned long)cfg::kCardStopHoldoffMs);
+      return;
+    }
     if (guard_.isOwner(scan.uid)) {
       char user[16];
       strlcpy(user, authorizedUser_[0] ? authorizedUser_ : "User", sizeof(user));
@@ -415,6 +422,17 @@ void WallboxController::handleScan(const RfidScan& scan) {
     }
     return;
   }
+#if DEMO_MODE
+  // v1.8.0 no-load test: the granted card tapped again in READY retries START (e.g. after a
+  // MIN_SWITCH_INTERVAL refusal) through the same startCharging() checks.
+  if (state_ == ChargingState::Ready && guard_.isOwner(scan.uid)) {
+    char id[40];
+    strlcpy(id, guard_.authId(), sizeof(id));
+    const Reject r = startCharging(id);
+    if (r != Reject::None) log("INFO", Severity::Warning, "Card START refused: %s.", wire(r));
+    return;
+  }
+#endif
   if (state_ != ChargingState::Idle && state_ != ChargingState::AuthRequired && state_ != ChargingState::Completed) {
     Serial.printf("[rfid] card %s ignored in state %s\n", masked, wire(state_));
     return;
@@ -449,10 +467,20 @@ void WallboxController::tick() {
       strlcpy(authorizedUser_, user, sizeof(authorizedUser_));
       rfidState_ = RfidState::Authenticated;
       state_ = ChargingState::Ready;
-      guard_.grant(now, esp_random(), pendingScan_.uid);
+      const char* grantId = guard_.grant(now, esp_random(), pendingScan_.uid);
       authDeadlineMs_ = now + StartGuard::kValidMs;  // START window: 60 s, then back to IDLE
       if (onRfid) onRfid("ACCEPTED", user, masked);
       log("RFID_ACCEPTED", Severity::Success, "Card verified (%s).", user);
+#if DEMO_MODE
+      // v1.8.0 no-load contactor test: the card tap itself starts (owner spec "RFID tap -> relay ON").
+      // Same path as an app START: preconditions, minimum OFF time, single-use grant, coil interlock.
+      char id[40];
+      strlcpy(id, grantId ? grantId : "", sizeof(id));
+      const Reject r = startCharging(id);
+      if (r != Reject::None) log("INFO", Severity::Warning, "Card START refused: %s.", wire(r));
+#else
+      (void)grantId;
+#endif
     } else {
       rfidState_ = RfidState::Denied;
       state_ = ChargingState::AuthRequired;
@@ -549,8 +577,8 @@ void WallboxController::processMeasurement(const Measurement& m) {
       guard_.clear();
       if (rfidState_ != RfidState::Error) rfidState_ = RfidState::Ready;
       state_ = ChargingState::GridOff;
-      log("GRID_LOST", Severity::Critical, "Household grid power lost. EV charging stopped.");
-      log("INFO", Severity::Warning, "Electronics backup active. EV outlet de-energized.");
+      log("GRID_LOST", Severity::Critical, DEMO_MODE ? "Mains not present. Contactor coil OFF." : "Household grid power lost. EV charging stopped.");
+      log("INFO", Severity::Warning, DEMO_MODE ? "Electronics running without mains. Contactor open." : "Electronics backup active. EV outlet de-energized.");
     } else if (ge == GridEvent::Restored) {
       grid_ = true;
       state_ = blockingFaults() ? ChargingState::Fault : ChargingState::Idle;
@@ -710,7 +738,7 @@ void WallboxController::supervise(uint32_t now) {
 #if DEMO_MODE
   if (state_ == ChargingState::Charging && now - chargingSinceMs_ >= cfg::kDemoMaxChargingMs) {
     endSession(SessionStatus::AutoStopped, ChargingState::Completed);
-    log("CHARGING_STOPPED", Severity::Info, "Demo auto-stop after %lu s. Relay OFF.", (unsigned long)(cfg::kDemoMaxChargingMs / 1000));
+    log("CHARGING_STOPPED", Severity::Info, "Test auto-stop after %lu s. Relay OFF.", (unsigned long)(cfg::kDemoMaxChargingMs / 1000));
     return;
   }
 #endif
@@ -778,8 +806,10 @@ void WallboxController::supervise(uint32_t now) {
     overcurrentSinceMs_ = 0;
   }
 
-  // Vehicle stopped drawing current → session complete.
-  if (i < cfg::kNoLoadCurrentA) {
+  // Vehicle stopped drawing current → session complete. Not in the v1.8.0 no-load test build
+  // (DEMO_MODE): outputs 2/4 are empty, so no current can ever flow; the card stop and the
+  // 60 s auto-stop (+ 65 s coil hard limit) end the test instead.
+  if (!DEMO_MODE && i < cfg::kNoLoadCurrentA) {
     if (!noLoadSinceMs_) noLoadSinceMs_ = now;
     if (now - noLoadSinceMs_ > cfg::kNoLoadCompleteMs) {
       endSession(SessionStatus::Completed, ChargingState::Completed);

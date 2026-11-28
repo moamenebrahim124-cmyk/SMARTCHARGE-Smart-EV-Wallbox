@@ -8,6 +8,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
+import '../../state/app_settings.dart';
 import '../../state/wallbox_controller.dart';
 import '../../widgets/banners/system_banners.dart';
 import '../../widgets/brand/brand_mark.dart';
@@ -16,6 +17,7 @@ import '../../widgets/common/surfaces.dart';
 import '../../widgets/power_chart/live_chart.dart';
 import '../../widgets/power_source/power_sources_strip.dart';
 import '../../widgets/status_chip/status_chip.dart';
+import '../demo/demo_tour_screen.dart';
 import '../simulator/simulator_panel.dart';
 import 'charging_actions.dart';
 import 'hero_section.dart';
@@ -43,7 +45,9 @@ class DashboardScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
                 sliver: SliverList.list(
                   children: [
+                    NoLoadTestBanner(controller: c),
                     SystemNotice(controller: c),
+                    if (!c.isLive && context.settings.connectionMode != ConnectionMode.simulator) const SimulationFallbackCard(),
                     Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 520),
@@ -194,6 +198,47 @@ class _EventsBell extends StatelessWidget {
         backgroundColor: p.critical,
         smallSize: 8,
         child: const Icon(Icons.notifications_none_rounded),
+      ),
+    );
+  }
+}
+
+
+/// One-tap fallback for a live demo (defense): shown while the REAL wallbox is not live.
+/// Switches the app to the in-app Simulator and opens the guided tour. Everything there is
+/// labelled SIMULATION; it never sends anything to the real wallbox, and real readings are
+/// never replaced by simulated ones (the real connection is simply not used until switched back
+/// in Settings > Connection).
+class SimulationFallbackCard extends StatelessWidget {
+  const SimulationFallbackCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.md),
+      child: AppCard(
+        key: const Key('simulationFallback'),
+        borderColor: p.accent.withValues(alpha: 0.4),
+        onTap: () async {
+          final svc = context.services;
+          svc.settings.connectionMode = ConnectionMode.simulator;
+          await svc.connect();
+          if (context.mounted) await openDemoTour(context);
+        },
+        child: Row(children: [
+          Icon(Icons.science_outlined, color: p.accent),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(context.trs('Wallbox not responding?'), style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 2),
+              Text(context.trs('Tap to run the SIMULATION demo (no real hardware, every value labelled SIMULATION).'),
+                  style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+          Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+        ]),
       ),
     );
   }

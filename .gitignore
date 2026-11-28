@@ -79,3 +79,6 @@ venv/
 Thumbs.db
 desktop.ini
 ~$*
+
+# ===== Laptop demo backend data (registration key, local database) =====
+demo_data/

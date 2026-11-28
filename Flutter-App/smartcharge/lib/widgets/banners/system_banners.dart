@@ -259,3 +259,31 @@ class FaultRow extends StatelessWidget {
     );
   }
 }
+
+/// fw v1.8.0 no-load contactor test build (`device.demo == true`): the wallbox
+/// switches only the contactor coil, outputs 2/4 are disconnected, so the app must
+/// never present this as EV charging.
+class NoLoadTestBanner extends StatelessWidget {
+  const NoLoadTestBanner({super.key, required this.controller});
+
+  final WallboxController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!controller.isLive || !controller.status.demoMode) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.lg),
+      child: NoticeBanner(
+        key: const ValueKey('noLoadTest'),
+        tone: Tone.warning,
+        icon: Icons.science_outlined,
+        title: context.trs('NO-LOAD CONTACTOR TEST'),
+        lines: const [
+          (Icons.power_off_rounded, 'Not an EV charger: contactor outputs are disconnected'),
+          (Icons.touch_app_rounded, '"Charging" here only means the contactor coil is ON'),
+        ],
+        footnote: 'SMARTCHARGE v1.8.0 test build. No energy is delivered; current is uncalibrated.',
+      ),
+    );
+  }
+}

@@ -51,6 +51,12 @@ src_check "house CT disabled by default (GPIO36 never read)" grep -q "^#define H
 src_check "CT noise filter disabled by default" grep -q "^#define CT_NOISE_FILTER 0$" "$SRC/config.h"
 src_check "house CT calibration is guarded (no unguarded cal i2 path)" grep -q 'a == "v" || a == "i1" || a == "i2"' $SKETCH/smartcharge_wallbox.ino
 src_check "AI-origin gate present in the command dispatcher" grep -q "origin::refuse(id, cmd)" "$SRC/net/Protocol.cpp"
+src_check "v1.8.0 card-tap START only in the no-load (DEMO_MODE) build, via startCharging()" grep -q "const Reject r = startCharging(id);" "$SRC/core/WallboxController.cpp"
+src_check "v1.8.0 rfid diag reachable before the simulation gate" python -c "import sys; s=open(sys.argv[1]).read(); d=s.find('t[1] == \"diag\"'); g=s.find('!sim_)'); sys.exit(0 if 0 <= d < g else 1)" "$SRC/net/SerialConsole.cpp"
+src_check "v1.8.0 RFID antenna check before AntennaOff in initChip" grep -q "const bool antennaOk" "$SRC/hal/Mfrc522RfidReader.cpp"
+src_check "v1.8.0 no-current session end disabled in the no-load build" grep -q "if (!DEMO_MODE \&\& i < cfg::kNoLoadCurrentA)" "$SRC/core/WallboxController.cpp"
+src_check "v1.8.0 card-stop hold-off after START (one tap read twice)" grep -q "elapsedMoreThan(millis(), startedMs_, cfg::kCardStopHoldoffMs)" "$SRC/core/WallboxController.cpp"
+src_check "v1.8.0 READY retap retry only in the no-load build" python -c "import sys; s=open(sys.argv[1]).read(); i=s.find('state_ == ChargingState::Ready && guard_.isOwner'); sys.exit(0 if i > 0 and s.rfind('#if DEMO_MODE', 0, i) > s.rfind('#endif', 0, i) else 1)" "$SRC/core/WallboxController.cpp"
 
 echo
 echo "$pass/$((pass+fail)) checks passed"

@@ -9,8 +9,9 @@
 
 #include <stdint.h>
 
-#define FW_VERSION        "1.7.1"  // 2026-11-28: no false voltage without mains (mains-presence rule) (1.7.0: coil interlock, AI-origin gate)
+#define FW_VERSION        "1.8.0"  // 2026-11-28: SMARTCHARGE v1.8.0 - no-load contactor test profile (NO charging claim), sensor fault -> coil OFF <= 2 s, OFF-only serial self-tests, statistical CT noise gate with hysteresis. 1.7.4: quiet bus - RFID/TFT only between CT sampling windows, RFID field only while polling. 1.7.3: raw ADC window diagnostics (`meter raw i`, /api/v1/diag/raw). 1.7.2: cloud link may use http:// to a private-LAN demo backend (1.7.1: no false voltage without mains)
 #define FW_BUILD          __DATE__ " " __TIME__
+#define FW_PRODUCT        "SMARTCHARGE v" FW_VERSION
 #define PROTOCOL_VERSION  1
 
 // Measurement + contactor source ("SIMULATED" | "REAL").
@@ -52,7 +53,11 @@
 //                 (0 A internally, telemetry currentA = null, never shown as measured).
 // Wiring is still the real fix: target < 4 mV RMS pin noise (tools/noise_capture.py).
 #ifndef CT_NOISE_FILTER
+#if defined(DEMO_MODE) && DEMO_MODE
+#define CT_NOISE_FILTER 1  // v1.8.0 no-load test build: "Below Noise Floor", never a bare 0.00 A
+#else
 #define CT_NOISE_FILTER 0
+#endif
 #endif
 
 // Voltage sensor (ZMPT101B on GPIO35). Owner-confirmed 2026-11-26: the ZMPT101B
@@ -147,7 +152,7 @@ constexpr const char* kApPassword        = "<REDACTED>";   // dev only, WPA2 min
 // Electrical characteristics of the installation (must match app HardwareSpec).
 constexpr float kNominalVoltage          = 230.0f;
 constexpr float kNominalFrequency        = 50.0f;
-constexpr float kProtectiveRatingA       = 25.0f;   // Schneider MCB + contactor
+constexpr float kProtectiveRatingA       = 25.0f;   // bticino FA811C25 C25 MCB + POTRIC PCH8-40/20 contactor
 constexpr float kMinCurrentLimitA        = 6.0f;
 constexpr float kMaxCurrentLimitA        = 25.0f;
 constexpr float kDefaultCurrentLimitA    = 20.0f;
@@ -159,7 +164,7 @@ constexpr float kGridPresentVrms         = 150.0f;
 constexpr uint32_t kSampleIntervalUs     = 250;    // 4 kHz
 constexpr uint32_t kWindowSamples        = 800;    // 200 ms = 10 mains cycles
 constexpr uint32_t kMaxSampleGapUs       = 10000;  // > half a mains cycle → window discarded
-constexpr uint32_t kMeasurementStaleMs   = 2000;   // no valid window this long while energized → trip
+constexpr uint32_t kMeasurementStaleMs   = RELAY_LIVE ? 1500 : 2000;  // no valid window this long while energized → trip (v1.8.0: 1.5 s in relay-live builds, sensor fault -> OFF <= 2 s)
 
 // Real sensors (METER_ADC). ADC1 only (ADC2 is unusable with Wi-Fi). User-verified wiring.
 constexpr int kCarCtPin = 34;               // SCT-013-100 "100A/1V" (voltage output, INTERNAL burden, user-confirmed),
@@ -233,7 +238,10 @@ constexpr float kCalMinSignalIMv = 20.0f;    // = 2 A at 100 A/V; use a known lo
 // consecutive valid windows clear it.
 constexpr float kFreqMinHz = 47.0f;
 constexpr float kFreqMaxHz = 53.0f;
-constexpr int kSensorFaultWindows = 8;      // ~2 s at ~4 windows/s
+// v1.8.0: relay-live builds raise the fault after 5 windows (5 x <= 300 ms incl. quiet-bus gaps = 1.5 s,
+// + loop <= 0.1 s -> coil OFF <= 2 s, host test test_sensor_fault_latency). Other builds keep 8 (~2 s).
+constexpr int kSensorFaultWindows = RELAY_LIVE ? 5 : 8;
+constexpr uint32_t kWindowPeriodMaxMs = 300;  // 200 ms sampling + quiet-bus wait (<= 100 ms, util/QuietBus.h)
 
 // House load management (core/LoadManager.h; rules there). No house CT is
 // installed (HOUSE_CT_INSTALLED=0): load management only runs on the simulated
@@ -270,6 +278,7 @@ constexpr float    kOvercurrentMarginA   = 0.5f;
 constexpr uint32_t kOvercurrentTripMs    = 2000;
 constexpr float    kNoLoadCurrentA       = 0.5f;
 constexpr uint32_t kNoLoadCompleteMs     = 20000;
+constexpr uint32_t kCardStopHoldoffMs    = 3000;   // v1.8.0: a stop tap this soon after START is the same tap read twice
 constexpr uint32_t kAuthTimeoutMs        = 90000;
 constexpr uint32_t kContactorFeedbackMs  = 600;
 // Welded contactor (core/WeldedDetector.h): current above kWeldedCurrentA (and
@@ -290,7 +299,9 @@ constexpr int kRfidMiso = 19;
 constexpr int kRfidMosi = 23;
 constexpr int kRfidSs = 5;     // SDA/SS
 constexpr int kRfidRst = 22;
-constexpr uint32_t kRfidPollMs = 80;          // card scan period
+constexpr uint32_t kRfidPollMs = 80;          // card scan period (polls run only between measurement windows)
+constexpr uint32_t kRfidFieldSettleMs = 5;     // antenna on -> first command (ISO 14443-3 >= 5 ms)
+constexpr uint32_t kRfidQuietWaitMs = 300;     // max wait for a gap between measurement windows
 constexpr uint32_t kRfidCardGoneMs = 1000;    // absent this long = removed (re-arms same card)
 constexpr uint32_t kRfidHealthCheckMs = 2000; // VersionReg read-back period
 constexpr uint32_t kRfidReinitMs = 3000;      // re-init attempt period while unhealthy

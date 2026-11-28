@@ -10,8 +10,8 @@ class _IoCloudHttp implements CloudHttp {
 
   @override
   Future<(int, Map<String, dynamic>?)> request(String method, Uri url, {String? bearer, Map<String, dynamic>? body, Duration? timeout}) async {
-    if (url.scheme != 'https' && url.host != 'localhost' && url.host != '127.0.0.1') {
-      throw ArgumentError('Remote access requires HTTPS');
+    if (!isAllowedCloudUri(url)) {
+      throw ArgumentError('Remote access requires HTTPS (plain http only to a local-network demo backend)');
     }
     final req = await _client.openUrl(method, url).timeout(const Duration(seconds: 8));
     req.headers.set(HttpHeaders.acceptHeader, 'application/json');

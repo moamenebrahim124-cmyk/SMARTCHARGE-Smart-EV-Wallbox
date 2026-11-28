@@ -5,6 +5,7 @@
 #include <SPI.h>
 
 #include "Mfrc522RfidReader.h"
+#include "../util/QuietBus.h"
 
 static const char* chipName(uint8_t v) {
   switch (v) {
@@ -32,11 +33,11 @@ bool Mfrc522RfidReader::commsOk() {
   // PCD_Init wrote these timer registers (25 ms timeout). Reading them back
   // proves real two-way SPI with an MFRC522-compatible register file — a
   // floating or miswired MISO line cannot pass this.
-  // The antenna drivers (TxControlReg bits 0..1) must also still be on, or
-  // no card can ever be detected even though SPI works.
+  // v1.8.0: the antenna-driver check (TxControlReg bits 0..1) is done in initChip()
+  // right after PCD_Init, BEFORE the field is switched off. Since 1.7.4 the field is
+  // off between polls, so checking it here made every init and health check fail.
   return mfrc_.PCD_ReadRegister(MFRC522::TPrescalerReg) == 0xA9 &&
-         mfrc_.PCD_ReadRegister(MFRC522::TReloadRegL) == 0xE8 &&
-         (mfrc_.PCD_ReadRegister(MFRC522::TxControlReg) & 0x03) == 0x03;
+         mfrc_.PCD_ReadRegister(MFRC522::TReloadRegL) == 0xE8;
 }
 
 void Mfrc522RfidReader::updateDescription() {
@@ -46,8 +47,11 @@ void Mfrc522RfidReader::updateDescription() {
 
 bool Mfrc522RfidReader::initChip() {
   mfrc_.PCD_Init(cfg::kRfidSs, cfg::kRfidRst);  // hard reset via RST, timer setup, antenna on
+  // The antenna drivers must switch on, or no card can ever be detected even though SPI works.
+  const bool antennaOk = (mfrc_.PCD_ReadRegister(MFRC522::TxControlReg) & 0x03) == 0x03;
+  mfrc_.PCD_AntennaOff();  // fw 1.7.4: 13.56 MHz field only during a poll (CT noise, QuietBus.h)
   delay(5);
-  healthy_ = commsOk();
+  healthy_ = antennaOk && commsOk();
   updateDescription();
   return healthy_;
 }
@@ -77,6 +81,12 @@ void Mfrc522RfidReader::taskEntry(void* self) { static_cast<Mfrc522RfidReader*>(
 bool Mfrc522RfidReader::readUid(char* out, size_t n) {
   // WUPA (not REQA) also wakes cards we HALTed earlier, so a card that stays
   // on the reader keeps being seen — that is how removal is detected.
+  // fw 1.7.4: field on only for this poll (ISO 14443: >= 5 ms of field before the first command).
+  struct Field {
+    MFRC522& m;
+    explicit Field(MFRC522& r) : m(r) { m.PCD_AntennaOn(); delay(cfg::kRfidFieldSettleMs); }
+    ~Field() { m.PCD_AntennaOff(); }
+  } field(mfrc_);
   byte atqa[2];
   byte size = sizeof(atqa);
   const MFRC522::StatusCode st = mfrc_.PICC_WakeupA(atqa, &size);
@@ -175,6 +185,9 @@ void Mfrc522RfidReader::run() {
   uint32_t lastReinitMs = millis();
   int commsFailures = 0;
   for (;;) {
+    // fw 1.7.4: all reader SPI traffic happens between measurement windows (QuietBus.h).
+    QuietBus::Guard quiet(quietBus(), cfg::kRfidQuietWaitMs);
+    if (!quiet) continue;  // metering holds the bus; the wait above already paced this loop
     const uint32_t now = millis();
 
     if (diagRequested_) {
@@ -198,7 +211,8 @@ void Mfrc522RfidReader::run() {
           Serial.printf("[rfid] reader recovered: %s\n", describe_);
         }
       }
-      vTaskDelay(pdMS_TO_TICKS(cfg::kRfidPollMs));
+      quiet.release();
+    vTaskDelay(pdMS_TO_TICKS(cfg::kRfidPollMs));
       continue;
     }
     if (now - lastHealthMs >= cfg::kRfidHealthCheckMs) {
@@ -257,6 +271,7 @@ void Mfrc522RfidReader::run() {
       latchActive_ = false;
       Serial.println("[rfid] card removed");
     }
+    quiet.release();
     vTaskDelay(pdMS_TO_TICKS(cfg::kRfidPollMs));
   }
 }

@@ -145,7 +145,7 @@ class _Header extends StatelessWidget {
             ? ('CONNECTING', p.accent)
             : mc.aiAvailable
                 ? ('AI ONLINE', p.positive)
-                : ('AI OFF', p.warning);
+                : ('AI OFFLINE', p.warning);
     return Row(
       children: [
         Container(
@@ -283,7 +283,8 @@ class _Chat extends StatelessWidget {
             child: NoticeCard(
               icon: Icons.info_outline_rounded,
               color: p.neutral,
-              text: 'The AI agent is not configured on the server. Missions, simulations and diagnosis above still work.',
+              text: 'AI offline — the backend has no AI key or no internet. Missions, simulations and diagnosis above still work; '
+                  'the Assistant tab answers with the Offline AI (marked "Offline AI").',
             ),
           ),
         for (final e in mc.chat) ChatBubble(entry: e),
@@ -318,7 +319,7 @@ class _Chat extends StatelessWidget {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
                 decoration: InputDecoration(
-                  hintText: mc.aiAvailable ? 'Describe a charging goal or ask a question…' : 'AI unavailable',
+                  hintText: mc.aiAvailable ? 'Describe a charging goal or ask a question…' : 'AI offline',
                   counterText: '',
                   isDense: true,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(Radii.md)),

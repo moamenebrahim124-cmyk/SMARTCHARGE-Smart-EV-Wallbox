@@ -9,7 +9,7 @@ rc=0
 run() {  # name, std, run-args, extra sources...
   local name=$1 std=$2 args=$3; shift 3
   echo "===== $name"
-  if ! (cd "$name" && g++ -std="$std" -O2 -I. -I../$SRC "$name.cpp" "$@" -o t); then
+  if ! (cd "$name" && g++ -std="$std" -O2 -pthread -I. -I../$SRC "$name.cpp" "$@" -o t); then
     echo "BUILD FAILED: $name"; rc=1; return
   fi
   (cd "$name" && ./t $args > out.txt 2>&1); local r=$?
@@ -31,8 +31,12 @@ run test_relay_logic      c++14 ""
 run test_gpio_map         c++14 ""
 run test_welded_contactor c++14 ""
 run test_coil_interlock   c++14 ""
+run test_lan_url         c++14 ""
 run test_power_calc       c++17 "$BENCH" ../$SRC/metering/PowerCalculator.cpp
 run test_ct_noise         c++17 ""        ../$SRC/metering/PowerCalculator.cpp
+run test_ct_scaling       c++17 ""        ../$SRC/metering/PowerCalculator.cpp
+run test_noise_gate       c++17 ""        ../$SRC/metering/PowerCalculator.cpp
+run test_quiet_bus        c++17 ""
 run test_mains_presence  c++17 ""        ../$SRC/metering/PowerCalculator.cpp
 run test_anomaly          c++14 "$SIMCSV" ../$SRC/anomaly/AnomalyDetector.cpp ../$SRC/anomaly/AnomalyFeatures.cpp ../$SRC/anomaly/AnomalyDataSource.cpp
 echo "===== test_build_profiles"

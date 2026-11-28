@@ -32,6 +32,18 @@ class AppSettings extends ChangeNotifier {
   static const presetCloudUrl = String.fromEnvironment('CLOUD_URL');
 
   void _applyBuildPreset() {
+    // Demo builds (--dart-define=CLOUD_URL=http://<laptop>:8787): use that backend once per preset value.
+    // A pairing token belongs to one backend, so a token from a different backend is dropped (re-pair once).
+    if (presetCloudUrl.isNotEmpty && _prefs.getString('cloudPresetApplied') != presetCloudUrl) {
+      if ((_prefs.getString('cloudUrl') ?? presetCloudUrl) != presetCloudUrl) {
+        _prefs
+          ..remove('cloudToken')
+          ..remove('cloudDevice');
+      }
+      _prefs
+        ..setString('cloudUrl', presetCloudUrl)
+        ..setString('cloudPresetApplied', presetCloudUrl);
+    }
     if (_presetHost.isEmpty || _prefs.getString('presetApplied') == _presetHost) return;
     _prefs
       ..setInt('connMode', ConnectionMode.esp32.index)

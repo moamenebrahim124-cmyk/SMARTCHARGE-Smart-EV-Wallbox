@@ -38,6 +38,37 @@ and synced on reconnect (`core/CommLink.h`, 36 host checks).
 behaviour of GPIO12, the relay chain (2026-11-27 bench test: clicks and LED follow ON/OFF/5-cycle, OFF at boot and
 on reset), mains-loss detection while idle, sensor fault detection. **Not yet:** the contactor coil, any load,
 any vehicle. Current-sensor noise is still ~24 mV RMS (target 4 mV).
+
+## Beginner chapter: backend, Digital Twin and AI in plain words
+
+**Backend.** A program on a server (for the defense: on the laptop, started by `start_demo.bat`) that the ESP32
+and the phone both talk to over HTTP/JSON. The ESP32 sends its status every few seconds (*telemetry*) and asks
+"any commands for me?"; the app reads the latest status and may send STOP/PAUSE. The backend stores devices,
+pairings, commands and history in a database (a JSON file on the laptop in demo mode). The ESP32 only makes
+*outgoing* requests, so it never has to be reachable from the internet. Plain `http://` is accepted only to a
+private LAN address (10.x, 172.16-31.x, 192.168.x); anything on the internet must be HTTPS (`net/LanUrl.h`).
+
+**Pairing.** The wallbox shows an 8-digit code (valid 10 min); the app sends it once and receives a token that
+only works for that wallbox. Wrong guesses are rate-limited.
+
+**Digital Twin.** A deterministic model of a charging session, not machine learning. Inputs: battery size and
+current % (typed by the user — the wallbox cannot read the car), target %, current setting, voltage, efficiency,
+tariff, deadline. Energy at the wall = capacity x (target - current) / efficiency; time = energy / (V x I);
+cost = energy x tariff bands. Example: 60 kWh, 20 -> 80 %, 90 % -> 40 kWh; at 3.7 kW about 10.8 h. Same engine in
+backend (JS) and app (Dart), checked against the same test vectors; results are always labelled SIMULATED.
+
+**AI assistant.** A language model (Gemini by default, key only from an environment variable) that can only call
+backend *tools*: status, history, Twin simulation, propose STOP/PAUSE. The backend validates and logs every tool
+call and computes the "Data used" chips (measured / uncalibrated / SIMULATED / your input) from the tools that
+really ran. It can never START or RESUME (refused by backend and ESP32). Without a key or internet the backend
+starts with "AI OFFLINE" and the app answers with the clearly marked Offline AI (rules + Twin).
+
+**Edge AI.** A 4-cluster K-means anomaly model on the ESP32 (C version matches Python 2845/2845 frames). Advisory
+only: it can warn, never switch.
+
+**Q: Why run the backend on the laptop for the demo?** — No dependence on venue internet; the same code as the
+Neon deployment, with the database in a local file. **Q: Is plain HTTP a security problem?** — Only allowed to a
+private LAN address in the demo; internet traffic uses HTTPS with a pinned root CA list.
 """
 
 # Section definitions: (title, path prefixes, folder "why", folder Q&A)
@@ -47,7 +78,7 @@ SECTIONS = [
      [("Why Arduino and not ESP-IDF directly?", "Arduino-ESP32 3.3 is ESP-IDF underneath (FreeRTOS tasks, esp_timer, NVS are used directly); it gave the vendored libraries (AsyncWebServer, MFRC522, ArduinoJson) and a reproducible `arduino-cli` build."),
       ("Why `min_spiffs` partitions?", "The image (~1.39 MB) no longer fits the default 1.25 MB app slot; min_spiffs gives 1.875 MB and keeps NVS at the same address, so cards and calibration survive a flash (verified 2026-11-26: 93/93 NVS entries identical).")]),
     ("2. Firmware — core logic (pure C++, host-tested)", ["firmware/smartcharge_wallbox/src/core/"],
-     "Everything that decides something is plain C++ without Arduino calls, so it runs in host unit tests with the PC's g++ (`firmware/test`, 13 suites, 756 checks).",
+     "Everything that decides something is plain C++ without Arduino calls, so it runs in host unit tests with the PC's g++ (`firmware/test`, 15 suites).",
      [("Why separate pure logic from hardware code?", "So safety rules (relay policy, interlock, authorization, timers) are tested on a PC in seconds, deterministically, including millis() wrap-around — no hardware needed."),
       ("How do you avoid timer overflow bugs?", "All ages are computed as `(uint32_t)(now - then)`, which is correct across the 49.7-day millis() wrap; tested in `test_coil_interlock` ('millis() wrap-around').")]),
     ("3. Firmware — hardware abstraction (HAL)", ["firmware/smartcharge_wallbox/src/hal/"],
@@ -224,3 +255,8 @@ WHAT_OVERRIDES = {
 }
 for name in ["app/command", "app/pair", "app/state", "device/pair-code", "device/register", "device/sync", "health"]:
     WHAT_OVERRIDES[f"cloud/api/{name}.js"] = f"Vercel route `/api/{name}` (alternative deployment): forwards to the shared core API (same logic as the Neon function)."
+
+f(FW + "src/net/LanUrl.h", "Classifies a backend URL: https (any host), http to a private LAN IPv4 (laptop demo), else refused.", ("Why allow http at all?", "For the laptop demo backend on the local Wi-Fi only; host-tested (test_lan_url, 17 checks) so a public http:// URL is always refused."))
+f(FW + "src/core/GridPresence.h", "Mains-presence rule: >=150 V, clean 50 Hz zero crossings, sine-like crest factor; otherwise 'No AC', 0 V.", ("Why was it needed?", "Adapter ripple (100 Hz) x the calibration factor showed ~120 V with no mains; measured and fixed in fw 1.7.1."))
+f("cloud/scripts/demo_server.mjs", "Laptop demo backend: listens on the LAN (port 8787), keeps data in demo_data/demo_db.json, AI key from env, prints the laptop IP.", ("What if there is no internet?", "It starts with 'AI OFFLINE'; pairing, telemetry, history and commands work fully offline."))
+f("firmware/tools/provision_demo.py", "Points the ESP32 (USB serial) at the laptop backend and requests a pairing code; asks before replacing the cloud setting.", ("Does it touch the relay?", "No — it only sends `cloud provision` and `cloud pair` console commands."))

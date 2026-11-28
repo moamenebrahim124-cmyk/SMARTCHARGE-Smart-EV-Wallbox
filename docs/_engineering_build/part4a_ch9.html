@@ -1,0 +1,202 @@
+
+<!-- ===================================================== CHAPTER 9 -->
+<h1 id="ch9"><span class="num">9</span>Artificial Intelligence and the Digital Twin</h1>
+<p>This chapter assumes no prior knowledge of artificial intelligence (AI), programming interfaces or servers. Every technical term is explained the first time it appears — first in plain words with an everyday analogy, then with the technical detail. It describes only what is actually implemented in the SMARTCHARGE code.</p>
+
+<h2 id="s9-0">9.0 What the AI layer does — and what it may not do</h2>
+<p>SMARTCHARGE contains six “intelligent” functions. They run in three different places, use different kinds of data, and share one rule: <b>they advise; they never switch the charger on.</b></p>
+<table class="small">
+<thead><tr><th style="width:36mm">Function</th><th>What it does for the user</th><th style="width:22mm">Runs on</th><th style="width:30mm">Kind of method</th></tr></thead>
+<tbody>
+<tr><td>1. Anomaly detection (Edge AI)</td><td>Watches the charging current and voltage second by second and warns about unusual patterns (unstable current, voltage sag under load, current creeping towards the limit, current while the contactor is off, implausible or frozen data)</td><td>ESP32</td><td>Machine learning (clustering + decision tree) plus rules</td></tr>
+<tr><td>2. Monthly consumption forecast</td><td>Predicts the household’s kWh at the end of the month and the resulting bill, so the user sees a tariff bracket coming</td><td>Backend and app</td><td>Statistical model fitted to public data</td></tr>
+<tr><td>3. Digital Twin</td><td>Simulates a charging plan: how long, when finished, how much energy and cost, whether the deadline can be met</td><td>Backend and app</td><td>Deterministic simulation (no learning)</td></tr>
+<tr><td>4. Charging planner</td><td>Turns a sentence such as “I need 80&nbsp;% by 7&nbsp;am, it is at 30&nbsp;%” into a plan with alternatives</td><td>Backend (+ app copy)</td><td>Language model extracts the goal; Digital Twin computes</td></tr>
+<tr><td>5. Chatbot (Mission Control agent)</td><td>Answers questions about the wallbox, explains faults, compares strategies, creates missions, proposes STOP/PAUSE</td><td>Backend</td><td>Large language model with tools</td></tr>
+<tr><td>6. Diagnosis</td><td>Classifies what the telemetry says about faults (confirmed, probable cause, insufficient evidence, inspection required)</td><td>Backend</td><td>Deterministic rules</td></tr>
+</tbody></table>
+<div class="note"><b>Why advisory only.</b> A language model can produce fluent but wrong statements, and a learned model can be wrong on data it has never seen. Energizing a 230&nbsp;V outlet is a safety decision. Therefore every AI output in SMARTCHARGE is either <i>information</i> (shown to the user, with its data source labelled) or a <i>request</i> that can only make the system safer (STOP or PAUSE), that needs the user’s explicit approval, and that is checked again by the backend and finally by the ESP32. Starting a session always requires a physical card tap at the box. Section 9.7.6 shows the four independent layers that enforce this.</div>
+
+<h2 id="s9-1">9.1 AI basics in plain words</h2>
+<div class="term"><p><span class="w">Artificial intelligence (AI)</span> — <span class="lbl">Plain words</span>computer programs that perform tasks we normally associate with human judgement: recognising patterns, predicting, understanding language.</p>
+<p><span class="lbl">Analogy</span>a very fast assistant that has seen many examples and gives an opinion — useful, but not infallible.</p>
+<p><span class="lbl">Technical</span>an umbrella term; in this project it covers machine-learning models and a large language model, plus the deterministic programs that check them.</p></div>
+<div class="term"><p><span class="w">Machine learning (ML), model, training, inference</span> — <span class="lbl">Plain words</span>instead of writing every rule by hand, the program is shown many examples and adjusts a set of numbers (the <i>model</i>) until its answers fit the examples. Adjusting the numbers is <i>training</i>; using the finished numbers on new data is <i>inference</i>.</p>
+<p><span class="lbl">Analogy</span>an apprentice electrician who has watched hundreds of normal charging sessions and therefore notices when a new one “looks odd”.</p>
+<p><span class="lbl">Technical</span>SMARTCHARGE trains its models on a PC with Python (scikit-learn), then exports the learned numbers into C header files that the ESP32 uses for inference. The ESP32 never trains.</p></div>
+<div class="term"><p><span class="w">Feature</span> — <span class="lbl">Plain words</span>a number computed from raw measurements that describes the situation better than the raw values.</p>
+<p><span class="lbl">Analogy</span>a doctor does not look at every heartbeat; she looks at “pulse rate” and “irregularity”.</p>
+<p><span class="lbl">Technical</span>the anomaly detector uses four features computed over the last 10 or 60 seconds (Section 9.2.1).</p></div>
+<div class="term"><p><span class="w">Supervised and unsupervised learning; clustering; decision tree</span> — <span class="lbl">Plain words</span><i>supervised</i> learning is taught with labelled examples (“this is a sag, this is normal”); <i>unsupervised</i> learning only sees normal examples and learns what “normal” looks like. <i>Clustering</i> groups similar examples; a <i>decision tree</i> asks a short series of yes/no questions to reach an answer.</p>
+<p><span class="lbl">Analogy</span>clustering is sorting photographs into piles of similar pictures; a decision tree is the “twenty questions” game.</p>
+<p><span class="lbl">Technical</span>the detector uses K-means clustering (unsupervised) to decide <i>whether</i> a pattern is abnormal and a depth-6 decision tree (supervised) to name <i>which kind</i> of anomaly it resembles.</p></div>
+<div class="term"><p><span class="w">Large language model (LLM), prompt, system prompt, token</span> — <span class="lbl">Plain words</span>an LLM is a very large model trained on text that predicts the next words of a conversation; it can read questions and write answers in natural language. The <i>prompt</i> is the text given to it; the <i>system prompt</i> is a fixed set of instructions given before the user’s message; a <i>token</i> is a piece of a word (the unit in which length and cost are counted).</p>
+<p><span class="lbl">Analogy</span>a well-read colleague who writes convincingly about anything — including things it does not actually know. It must be given the facts and checked.</p>
+<p><span class="lbl">Technical</span>SMARTCHARGE uses Google’s Gemini model through its API; the model never sees the database or the device directly — it only sees what the backend’s tools return (Section 9.7).</p></div>
+<div class="term"><p><span class="w">Tool (function) calling</span> — <span class="lbl">Plain words</span>the LLM may not invent data; instead it can ask the backend to run one of a fixed list of functions (“get the wallbox status”, “simulate this plan”) and then use the returned facts in its answer.</p>
+<p><span class="lbl">Analogy</span>a receptionist who cannot open the safe, but can fill in a request form; the form is checked by staff before anything happens.</p>
+<p><span class="lbl">Technical</span>each tool is declared with a name, a description and a JSON input schema; the backend validates every argument before running the tool (Section 9.7.3).</p></div>
+<div class="term"><p><span class="w">Hallucination</span> — <span class="lbl">Plain words</span>when an LLM states something that sounds right but is not supported by any data.</p>
+<p><span class="lbl">Technical</span>countered in SMARTCHARGE by tools as the only data source, deterministic computation of every number, evidence labels derived from the tools actually used, and an automatic check for battery-percentage claims (Section 9.7.5).</p></div>
+<div class="term"><p><span class="w">Edge AI</span> — <span class="lbl">Plain words</span>AI that runs on the device itself (“at the edge” of the network) instead of in a data centre.</p>
+<p><span class="lbl">Analogy</span>a smoke detector that decides by itself, rather than sending pictures of the kitchen to a fire station.</p>
+<p><span class="lbl">Technical</span>the anomaly detector runs on the ESP32 in its own FreeRTOS task with 16 model parameters; it works without network and adds no latency.</p></div>
+
+<h2 id="s9-2">9.2 The algorithms actually used</h2>
+
+<h3 id="s9-2-1">9.2.1 Anomaly detection on the ESP32</h3>
+<p><b>Problem.</b> Some faults develop slowly or look like noise: a loose terminal makes the current fluctuate; a weak supply makes the voltage sag when the car draws current; a charger misbehaving lets the current creep towards the protector limit. Fixed thresholds catch the extreme cases; a learned model can notice combinations that are unusual without crossing any single threshold.</p>
+<p><b>Inputs.</b> Once per second the task forms a <i>frame</i> from the latest measurement: voltage <i>v</i>, EV current <i>i</i>, active and apparent power, contactor state and a validity flag. In the delivered build the frames come from a <b>replayed test stream stored in flash</b> (source “SIM”), so that the detector can be demonstrated without load; a build flag selects the real measurements (source “REAL”, EV current and voltage only, because there is no house current sensor).</p>
+<p><b>Step 1 — features.</b> From a ring buffer of the last 60 frames:</p>
+<table class="small">
+<thead><tr><th style="width:26mm">Feature</th><th>Definition</th><th style="width:44mm">What it reveals</th></tr></thead>
+<tbody>
+<tr><td><code>rstd_i10</code></td><td>Standard deviation of the current over the last 10&nbsp;s after removing its straight-line trend [A]</td><td>Unstable or fluctuating current</td></tr>
+<tr><td><code>slope_vi10</code></td><td>Slope of voltage versus current over 10&nbsp;s: cov(<i>v</i>,<i>i</i>)/var(<i>i</i>), only when var(<i>i</i>) ≥ 1&nbsp;A² [V/A]</td><td>Voltage dropping when current rises (weak supply, bad contact)</td></tr>
+<tr><td><code>vstd10</code></td><td>Standard deviation of the voltage over 10&nbsp;s [V]</td><td>Unstable voltage</td></tr>
+<tr><td><code>itrend60</code></td><td>Least-squares slope of the current over the last 60&nbsp;s of loaded frames [A/min] (used after 60&nbsp;s under load)</td><td>Current creeping up</td></tr>
+</tbody></table>
+<p><b>Step 2 — scaling.</b> Each feature <i>x</i> is compressed and standardised with constants learned in training (<i>s</i><sub>0</sub>, mean μ, standard deviation σ), and clipped to ±20:</p>
+<div class="eq">u = sign(x) · ln(1 + |x| / s<sub>0</sub>) ,   z = clip((u − μ) / σ, ±20)<span class="n">(9.1)</span></div>
+<p><b>Step 3 — distance score (K-means).</b> Training placed four <i>centroids</i> (typical points of normal behaviour) in the 4-dimensional <i>z</i>-space. The score is the squared distance to the nearest centroid, divided by a threshold <i>T</i> = 95.93 chosen on validation data:</p>
+<div class="eq">score = min<sub>c=1..4</sub> ‖z − centroid<sub>c</sub>‖² / T ,   anomalous if score ≥ 1<span class="n">(9.2)</span></div>
+<p><b>Step 4 — naming.</b> If the score says “anomalous”, a decision tree (depth 6, 55 nodes) assigns the class: current fluctuation, voltage sag under load or over-current creep. <b>Step 5 — rules.</b> In parallel, deterministic rules flag: current &gt; 1&nbsp;A for 3&nbsp;s with the contactor off; voltage outside 150–280&nbsp;V or current with near-zero voltage (implausible); missing frames for 2&nbsp;s or identical values for 3&nbsp;s (dropout/frozen); current &gt; 22&nbsp;A for 2&nbsp;s (protector level); current &gt; 21&nbsp;A for 5&nbsp;s (creep); and, after 12&nbsp;s under load, current standard deviation &gt; 1&nbsp;A or a sag signature. Safety-type rule flags take priority in the class. <b>Step 6 — policy.</b> A warning is raised only after <b>5 consecutive</b> anomalous frames; it is shown on the TFT (“AI: current unstable”, “AI(SIM): …” for the test stream) and in the app. An optional automatic PAUSE request after 30 frames exists, is <b>disabled</b> in the build, would act only on real data, and would go through the normal state-machine PAUSE command — never to the relay directly.</p>
+<p><b>Numeric example</b> (computed with the model constants of the delivered firmware). A steady session gives roughly <code>rstd_i10</code> = 0.08&nbsp;A, <code>slope_vi10</code> = 0, <code>vstd10</code> = 0.4&nbsp;V, <code>itrend60</code> = 0. Equation 9.1 gives <i>z</i> = (2.72, 0.01, 2.29, 0.29); the squared distances to the four centroids are 18.65, 6.57, 19.21 and 15.64; the score is 6.57/95.93 = <b>0.07</b> → normal. If the current starts to fluctuate with <code>rstd_i10</code> = 1.5&nbsp;A, the first <i>z</i> component saturates at 20, the nearest distance becomes 378.2 and the score <b>3.94</b> → anomalous; the rule “current standard deviation &gt; 1&nbsp;A” fires as well, and after five such seconds the warning “current unstable” appears.</p>
+<p><b>Outputs.</b> Score, anomalous flag, class, rule flags, consecutive count, warning flag and the data labels (“MODEL: PUBLIC+SYNTHETIC+MODELED-EGYPT DATA”, plus “SIMULATED” for the test stream or “UNCALIBRATED” while the current channel is uncalibrated), published in telemetry and on the TFT.</p>
+<p><b>Resources.</b> 16 model parameters (4 × 4 centroids) plus the scaling constants and the tree, ≈ 0.7&nbsp;KB of flash and 0.9&nbsp;KB of RAM, a 6&nbsp;KB task stack. The inference time on the device has not been measured.</p>
+
+<div class="why">
+<div class="t">DECISION — K-means distance + small decision tree + rules, running on the ESP32</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li><b>No real fault data exists</b>; an unsupervised model learns “normal” from normal data only.</li>
+<li>Tiny and fully transparent: a few multiplications per second, every number printable and testable; identical results in C and Python (2845/2845 frames in the parity test).</li>
+<li>Rules guarantee detection of the safety-relevant patterns regardless of the model.</li>
+<li>Running on the device: works offline, reacts within seconds, sends no raw data anywhere.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Autoencoder neural network:</b> evaluated as a candidate in training; larger and less explainable for no better validation result.</li>
+<li><b>Isolation forest / LSTM:</b> far larger than the ESP32 budget and harder to verify bit-for-bit.</li>
+<li><b>Fixed thresholds only:</b> kept as the rule layer, but cannot express combinations such as a mild sag together with mild fluctuation.</li>
+<li><b>Cloud-side detection:</b> depends on the network and adds 10&nbsp;s or more of delay.</li>
+</ul></div>
+</div></div>
+
+<h3 id="s9-2-2">9.2.2 Monthly consumption forecast</h3>
+<p><b>Problem.</b> The Egyptian tariff punishes crossing bracket boundaries. The user needs to know early in the month where the month will end. <b>Method.</b> A scale-free statistical model: each remaining day is predicted from the household’s own recent level multiplied by a day-of-week factor. With observed daily energies <i>d</i><sub>1</sub>…<i>d</i><sub>k</sub> and day-of-week factors <i>F</i>(day):</p>
+<div class="eq">L = mean over the last min(k, 14) days of d<sub>j</sub> / F(day<sub>j</sub>) ,   Ê<sub>month</sub> = Σ<sub>j≤k</sub> d<sub>j</sub> + Σ<sub>j&gt;k</sub> L · F(day<sub>j</sub>)<span class="n">(9.3)</span></div>
+<p>The seven factors (Monday … Sunday: 0.905, 0.995, 0.982, 0.888, 0.977, 1.122, 1.131) and an uncertainty band for each number of elapsed days (empirical quantiles of the relative error) were learned from 23 months of the public UCI household data; the monthly trend terms are zero. <b>Example</b> (computed by the backend code): 10 days of November&nbsp;2026 with 110.5&nbsp;kWh in total → predicted month end <b>333.5&nbsp;kWh</b>, band 291.9–386.8&nbsp;kWh, approximate bill 466.56&nbsp;EGP with the table valid in that month. Inputs are labelled REAL, SIM or MANUAL; outputs are always labelled “≈ Approx.” and “TRAINED ON PUBLIC DATA (UCI)”. This model serves <code>POST /api/app/forecast</code> and the app’s month forecast.</p>
+<p><b>Bracket-crossing probability.</b> For the Cost screen’s “chance to exceed a boundary”, the app uses the simplest possible estimator — linear extrapolation of the month-to-date consumption (<i>E</i><sub>MTD</sub>/<i>k</i> × days in month) — combined with empirical error quantiles; the probability of crossing a boundary is the fraction of the error distribution that lands above it. <b>Why these models:</b> a weather-based regression (cooling and heating degree-days) was trained and evaluated, but on real consumption data it did not beat linear extrapolation on both the validation and the test year, so it is not used. Both models need only the household’s own readings, run in microseconds, and their error bands are honest about the uncertainty early in the month (for example −12&nbsp;% … +16&nbsp;% after 10 days for the day-of-week model).</p>
+
+<h3 id="s9-2-3">9.2.3 Digital-Twin charging simulation</h3>
+<p><b>Problem.</b> Answer “if I charge now / in a window / at the cheapest time, when will I be finished, how much energy and money, and can I meet my departure time?” <b>Method.</b> A deterministic <i>slot simulation</i> (Section 9.5 gives the full model): time is cut into 5-minute slots; the vehicle is assumed to draw a constant power <i>P</i> when charging; a strategy only decides <i>which</i> slots are used, because the box can switch but not regulate. Strategies: <b>NOW</b> (every slot from now), <b>WINDOW</b> (only slots in a chosen local time window), <b>CHEAPEST</b> (cheapest slots first; offered only with a time-of-use tariff and a deadline — otherwise no savings would be invented). The comparison states its objective explicitly: lowest cost among feasible plans when time-of-use prices exist, otherwise earliest completion. <b>Why:</b> a language model cannot be trusted with arithmetic; a deterministic simulation is exact, explainable and testable with shared golden vectors in two programming languages.</p>
+
+<h3 id="s9-2-4">9.2.4 Charging planner</h3>
+<p>The planner divides the work strictly: (1) the LLM only <b>extracts</b> a structured goal from the user’s sentence (target %, current %, capacity, charging power, departure time, window) as JSON constrained by a schema; (2) the backend checks every extracted number against the user’s own words — a value that does not literally appear in the message (for example a capacity the model “remembered”) is discarded as unverified, and every value is range-checked (current % 0–99, capacity 5–200&nbsp;kWh, power 0.5–22&nbsp;kW, efficiency 50–100&nbsp;%); (3) missing information becomes a focused question (“What is the current battery percentage? (as shown in the car)”) — nothing is guessed; (4) the Digital Twin computes the scenarios NOW, LATER (the latest start that still meets departure, or the user’s time), WINDOW and CHEAPEST, and, if the target is not reachable, the alternatives REDUCE_TARGET (highest reachable %), EXTEND_DEPARTURE, START_EARLIER and HIGHER_POWER; (5) optionally the LLM writes a short explanation from a JSON of the computed facts, and the backend rejects any explanation that contains a number not present in those facts, falling back to a fixed deterministic summary. Approval recomputes the plan on the server and creates a monitored mission — it sends nothing to the wallbox.</p>
+<p>The energy needed at the wall for a target is</p>
+<div class="eq">E<sub>wall</sub> = C · (SoC<sub>target</sub> − SoC<sub>now</sub>) / 100 / η<span class="n">(9.4)</span></div>
+<p>with usable capacity <i>C</i> (kWh, user or profile), state of charge in % (user-entered only) and efficiency η (user/profile, otherwise 90&nbsp;% labelled “assumed”).</p>
+
+<h3 id="s9-2-5">9.2.5 Diagnosis rules</h3>
+<p>Deterministic rules turn telemetry into findings with one of four classifications: <b>CONFIRMED_FAULT</b> (the ESP32 itself reports the fault), <b>PROBABLE_CAUSE</b> (the data points to a cause, e.g. a sensor signal flat at an ADC rail suggests a disconnected sensor), <b>INSUFFICIENT_EVIDENCE</b> (no or stale telemetry; voltage calibration pending verification), and <b>HARDWARE_INSPECTION_REQUIRED</b> (contactor, welded contactor, over-current and sensor faults). A clean result never means “hardware healthy”: software data cannot prove that a sensor, contactor or protection device works, and the agent is instructed never to claim it.</p>
+
+<h3 id="s9-2-6">9.2.6 Household estimate calibrated to a bill</h3>
+<p>For users without monthly meter readings, the app can show an approximate household consumption from a modelled Egyptian household (4 residents, two 1.5&nbsp;HP air conditioners, a 1.5&nbsp;kW water heater) driven by real hourly Cairo temperatures. One scale factor <i>k</i> = 0.5002 was fitted so that the model reproduces the user’s real July&nbsp;2026 bill (352&nbsp;kWh). Because only one bill exists, the other months are model output, not evidence; they are always labelled approximate and are replaced as soon as the user enters a meter reading or estimate.</p>
+
+<h2 id="s9-3">9.3 Data</h2>
+<h3 id="s9-3-1">9.3.1 What data exists and where it comes from</h3>
+<table class="small">
+<thead><tr><th style="width:36mm">Data</th><th>Origin and content</th><th style="width:28mm">Provenance label</th><th style="width:30mm">Used by</th></tr></thead>
+<tbody>
+<tr><td>Wallbox telemetry</td><td>Real measurements of this box (voltage calibrated; current nominal)</td><td>REAL if the current channel is calibrated, otherwise UNVERIFIED</td><td>App, history, agent, twin power estimate, missions</td></tr>
+<tr><td>Bench captures</td><td>Real recordings of the sensor channels on the bench (noise floors, idle soak)</td><td>REAL (bench)</td><td>Threshold selection, tests</td></tr>
+<tr><td>Simulator / test stream</td><td>Virtual wallbox in the app; replayed anomaly test stream on the ESP32</td><td>SIMULATED / origin SIM</td><td>Demonstrations, tests, Twin live run</td></tr>
+<tr><td>UCI household data</td><td>Public dataset: one household in Sceaux near Paris, 1-minute averages, Dec 2006–Nov 2010 (CC BY 4.0)</td><td>PUBLIC-REAL</td><td>Normal background of the anomaly dataset; forecast training</td></tr>
+<tr><td>Open-Meteo weather</td><td>Public hourly temperatures (Cairo 2021–2026; Paris/Sceaux 2006–2010)</td><td>PUBLIC-REAL</td><td>Egyptian load model; weather-forecast evaluation</td></tr>
+<tr><td>Egyptian household load</td><td>Model of an Egyptian household and feeder voltage (air conditioning, water heater, Ramadan, summer-evening sag)</td><td>MODELED</td><td>Anomaly training/validation in Egyptian conditions; household estimate</td></tr>
+<tr><td>EV sessions and anomalies</td><td>Generated charging-session shapes (constant-current/constant-voltage) and injected anomaly episodes</td><td>SYNTHETIC</td><td>Anomaly training and evaluation</td></tr>
+<tr><td>User-entered</td><td>State of charge, battery capacity, departure time, charging power, tariff, bills, meter readings, appliances</td><td>USER_ENTERED</td><td>Planner, twin, missions, cost, bill check</td></tr>
+<tr><td>Tariff tables</td><td>Versioned Egyptian residential tables (Section 6.8)</td><td>Verified with one bill / ≈ Approx.</td><td>Cost, bill, forecast</td></tr>
+</tbody></table>
+<p>The Caltech ACN-Data set of real EV charging sessions was <b>not</b> used because it requires an access token; EV session shapes are therefore synthetic, and this is recorded in every dataset’s metadata.</p>
+
+<h3 id="s9-3-2">9.3.2 Formats with real sample records</h3>
+<p><b>Labelled anomaly dataset</b> (one row per second; first two rows of the test file, unmodified):</p>
+<pre>session_id,split,t,uci_ts,valid,contactor,v,i_ev,i_house,p,s,saturated,label,episode,setting_a,prov_house,prov_ev,prov_anomaly
+test-000,test,0,2010-01-30 11:12:00,1,0,233.9558,0.0000,10.1554,0.0000,0.0000,0,normal,-1,20.0000,PUBLIC-REAL:UCI-235,SYNTHETIC,
+test-000,test,1,2010-01-30 11:12:01,1,0,233.9292,0.0000,10.1405,0.0000,0.0000,0,normal,-1,20.0000,PUBLIC-REAL:UCI-235,SYNTHETIC,</pre>
+<p>Each row carries its own provenance columns: the house load comes from UCI (public real), the EV session is synthetic, and an anomaly column names the injected anomaly, if any.</p>
+<p><b>Real bench capture</b> from the box (idle soak, contactor open, first rows):</p>
+<pre>t_s,state,pin_ac_mV_rms,window_A
+1.3,NO_LOAD,12.59,1.26
+2.5,NO_LOAD,9.09,0.91
+3.8,NO_LOAD,36.84,3.68</pre>
+<p>These rows show why noise handling matters: with no current flowing, single windows read up to 3.68&nbsp;A of noise, which the cut-off, median and persistence filters reduce to NO_LOAD.</p>
+<p><b>Telemetry frame</b> from the box (abridged; values as recorded on the ESP32 with firmware 1.7.0, mains disconnected):</p>
+<pre>{ "v": 1, "type": "telemetry",
+  "device":   { "id": "WB-001", "fw": "1.7.0",
+                "hw": { "relay": "DISABLED", "relayOutput": "OFF", "relayBlock": "HW_DISABLED",
+                        "voltageSensor": "ZMPT101B" } },
+  "power":    { "grid": false, "gridMeasured": true },
+  "charging": { "state": "GRID_OFF", "faults": [] },
+  "sensors":  { "detail": { "voltage": { "state": "NO_AC", "factor": 840.2, "cal": "REFERENCE",
+                                         "sensor": "ZMPT101B", "pin": 35, "meanMv": 1766 } } },
+  "measurements": { "voltageV": 0 } }</pre>
+<p><b>History row</b> (database table <code>telemetry_samples</code>): device ID, timestamp, state, power&nbsp;W, energy&nbsp;Wh, current&nbsp;A, voltage&nbsp;V, house current, session ID and provenance (REAL / UNVERIFIED / SIMULATED / UNKNOWN).</p>
+
+<h3 id="s9-3-3">9.3.3 Cleaning and validation</h3>
+<ul>
+<li><b>UCI preparation.</b> About 1.25&nbsp;% of source rows are missing (“?”). The data is re-gridded to every minute; gaps of a few minutes are linearly interpolated and flagged <code>interpolated=1</code>; longer gaps stay invalid and are never used; daily kWh are computed only for days with sufficient coverage. Downloads are verified with SHA-256 checksums.</li>
+<li><b>Dataset construction.</b> 1-minute UCI values are interpolated to 1&nbsp;s; supply voltage is modelled around the UCI voltage variation with a 0.09&nbsp;Ω feeder impedance; sensor imperfections are added (CT gain ±2&nbsp;%, CT noise 0.04&nbsp;A, CT floor 0.3&nbsp;A, voltage noise 0.25&nbsp;V, a small ADC phase skew); normal sessions are taken only where the house load would not have triggered load management.</li>
+<li><b>At run time.</b> On the ESP32, invalid windows become invalid frames (never values); the backend validates every request body (types, ranges, allowed values) and every tool argument of the LLM against a JSON schema; the app parses backend answers strictly again.</li>
+</ul>
+
+<h3 id="s9-3-4">9.3.4 Training and test data</h3>
+<p>Two datasets were generated with fixed random seeds and split <b>chronologically</b>, so that the test period lies strictly after the training period (no information from the future leaks into training):</p>
+<table class="small">
+<thead><tr><th>Dataset</th><th>Train</th><th>Validation</th><th>Test</th></tr></thead>
+<tbody>
+<tr><td>UCI-based (public real house load)</td><td>Dec 2006–2008: 120 sessions, 202&nbsp;h</td><td>2009: 50 sessions</td><td>2010</td></tr>
+<tr><td>Egyptian modelled conditions</td><td>2021–2022: 105 sessions, 182&nbsp;h</td><td>2023: 45 sessions, 75&nbsp;h</td><td>2024: 70 sessions, 124&nbsp;h</td></tr>
+</tbody></table>
+<p>The K-means model was trained on <i>normal</i> frames of both training sets (EV-only features). The threshold was chosen as the smallest value whose alarms stay at or below 0.5 false alarms per 10&nbsp;h on <i>each</i> validation set. The test sets were used once, for the final report. Results of the delivered model on the test sets: false alarms <b>0.34 per 10&nbsp;h</b> (Egyptian modelled test) and <b>0.00 per 10&nbsp;h</b> (UCI test); detected episodes per class, Egyptian test: fluctuation 9/11, voltage sag 11/12, over-current creep 8/8, current while off 10/10, implausible values 12/12, dropout/stale 13/14. <b>These figures are on synthetic anomalies; the detector has not been validated on real faults or on this box’s sensors.</b></p>
+
+<h3 id="s9-3-5">9.3.5 How measured, simulated and user data are kept apart</h3>
+<p>Every value carries a label that travels with it from its origin to the screen: firmware telemetry states the measurement source (REAL / SIMULATED) and the calibration provenance of each channel; the backend derives <i>freshness</i> (LIVE within 25&nbsp;s, STALE, OFFLINE, UNKNOWN) and <i>provenance</i> (REAL, UNVERIFIED, SIMULATED, UNKNOWN) and stores the provenance in every history row; Digital-Twin results are always labelled SIMULATED; user inputs are labelled USER; estimates “≈ Approx.”; the app shows badges such as SIMULATED, UNCALIBRATED, UNVERIFIED and USER DATA. The agent’s answers carry an evidence list built from the same labels (Section 9.7.5).</p>
+
+<h2 id="s9-4">9.4 Data flow of one reading</h2>
+<figure>
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="9.4">
+<defs><marker id="df" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<g stroke-width="1.5">
+<rect x="6" y="20" width="110" height="76" rx="6" fill="#fdf0ee" stroke="#b03a2e"/>
+<rect x="136" y="20" width="130" height="76" rx="6" fill="#eef4fa" stroke="#1f5f8b"/>
+<rect x="286" y="20" width="120" height="76" rx="6" fill="#eef4fa" stroke="#1f5f8b"/>
+<rect x="426" y="20" width="150" height="76" rx="6" fill="#f6f0fa" stroke="#7d3c98"/>
+<rect x="596" y="20" width="158" height="76" rx="6" fill="#f6f0fa" stroke="#7d3c98"/>
+<rect x="596" y="140" width="158" height="84" rx="6" fill="#eaf3fb" stroke="#2e86c1"/>
+<rect x="390" y="140" width="186" height="84" rx="6" fill="#f6f0fa" stroke="#7d3c98"/>
+<rect x="136" y="140" width="234" height="84" rx="6" fill="#fff6e8" stroke="#d68910"/>
+<rect x="6" y="140" width="110" height="84" rx="6" fill="#fff6e8" stroke="#d68910"/>
+</g>
+<g text-anchor="middle">
+<text x="61" y="38" font-weight="700">① Sensor</text><text x="61" y="53">CT: 0.16 V rms</text><text x="61" y="66">at 16 A</text><text x="61" y="80">ZMPT: 0.27 V rms</text>
+<text x="201" y="38" font-weight="700">② ESP32 metering</text><text x="201" y="53">800 samples / 200 ms</text><text x="201" y="66">→ V, I, P, PF, f, validity</text><text x="201" y="80">≈ 4 windows per second</text>
+<text x="346" y="38" font-weight="700">③ Protocol frame</text><text x="346" y="53">telemetry JSON</text><text x="346" y="66">nulls for invalid</text><text x="346" y="80">+ provenance fields</text>
+<text x="501" y="38" font-weight="700">④ Wi-Fi + HTTPS</text><text x="501" y="53">POST /api/device/sync</text><text x="501" y="66">every 10 s (1.5 s while</text><text x="501" y="80">an app is watching)</text>
+<text x="675" y="38" font-weight="700">⑤ Backend</text><text x="675" y="53">devices.telemetry (latest)</text><text x="675" y="66">telemetry_samples: 1/min</text><text x="675" y="80">+ state changes, 7 days</text>
+<text x="675" y="158" font-weight="700">⑥ Assessment</text><text x="675" y="173">freshness LIVE/STALE/OFFLINE</text><text x="675" y="187">provenance REAL/UNVERIFIED/</text><text x="675" y="200">SIMULATED · mission monitor</text><text x="675" y="214">(progress, at-risk, faults)</text>
+<text x="483" y="158" font-weight="700">⑦ AI and Twin</text><text x="483" y="173">agent tool get_wallbox_status</text><text x="483" y="187">planner power assumption</text><text x="483" y="200">twin: P measured if LIVE +</text><text x="483" y="214">CHARGING, else history/user</text>
+<text x="253" y="158" font-weight="700">⑧ API response to the app</text><text x="253" y="173">GET /api/app/state · POST /api/app/agent</text><text x="253" y="187">reply + evidence labels (REAL,</text><text x="253" y="200">UNVERIFIED, SIMULATED, USER_ENTERED,</text><text x="253" y="214">ESTIMATE, UNKNOWN)</text>
+<text x="61" y="158" font-weight="700">⑨ Screen</text><text x="61" y="173">value + badge</text><text x="61" y="187">(UNCALIBRATED,</text><text x="61" y="200">SIMULATED, ≈)</text><text x="61" y="214">or “not measured”</text>
+</g>
+<g stroke="#333" stroke-width="1.3" marker-end="url(#df)"><line x1="116" y1="58" x2="134" y2="58"/><line x1="266" y1="58" x2="284" y2="58"/><line x1="406" y1="58" x2="424" y2="58"/><line x1="576" y1="58" x2="594" y2="58"/><line x1="675" y1="96" x2="675" y2="138"/><line x1="596" y1="182" x2="578" y2="182"/><line x1="390" y1="182" x2="372" y2="182"/><line x1="136" y1="182" x2="118" y2="182"/></g>
+<path d="M346 96 Q 346 120 200 138" fill="none" stroke="#d68910" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#df)"/>
+<text x="200" y="118" fill="#8a5300">local path: WebSocket, 2 Hz, same network</text>
+<text x="10" y="252" font-size="9.4" fill="#333">Timing: a window is published ≈ 250 ms after its first sample; the local app receives it within the next 500 ms push; through the cloud the delay</text>
+<text x="10" y="266" font-size="9.4" fill="#333">is dominated by the device poll interval (1.5 s while watched) plus the app’s own refresh. The agent always reads the latest stored frame, never a cached value</text>
+<text x="10" y="280" font-size="9.4" fill="#333">without its age: data older than 25 s is labelled STALE and is not used as a live measurement by the planner or the twin.</text>
+</svg>
+<figcaption>Figure 9.1 — One reading on its way from the sensor to the screen, through the backend and the AI.</figcaption>
+</figure>
+<p><b>Hop by hop.</b> ① The CT and the ZMPT101B convert current and voltage into small isolated voltages. ② The metering task samples them, computes the window values and marks each channel valid or invalid. ③ The controller places the values in a protocol frame; invalid values are <code>null</code>, never zero. ④ The cloud task sends the frame over Wi-Fi and TLS to the backend together with command acknowledgements; the local app receives the same frame directly over WebSocket. ⑤ The backend stores the latest frame and, once per minute or on any state change, a history row with its provenance. ⑥ Each request assesses the stored frame: how old (freshness) and how trustworthy (provenance); active missions are re-evaluated on every device sync. ⑦ AI tools and the Digital Twin read only this assessment. ⑧ The app receives values with labels. ⑨ The screen shows the value with its badge.</p>

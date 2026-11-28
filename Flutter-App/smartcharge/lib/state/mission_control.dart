@@ -175,11 +175,12 @@ class ChatEntry {
 String describeMcError(int code, Map<String, dynamic>? j) {
   final reason = j?['reason'] as String?;
   return switch (reason) {
-    'AI_UNAVAILABLE' => 'The AI agent is not configured on the server. Missions, simulation and diagnosis still work.',
+    'AI_UNAVAILABLE' =>
+      'AI offline: no AI key on the backend (or no internet). Nothing was executed. Missions, simulation, diagnosis and the Offline AI still work.',
     'RATE_LIMITED' => 'Too many requests. Try again in a little while.',
     'MODEL_TIMEOUT' || 'RUN_DEADLINE_EXCEEDED' => 'The AI took too long to answer. Nothing was executed.',
     'MODEL_UNREACHABLE' || 'MODEL_PROVIDER_ERROR' || 'MODEL_RATE_LIMITED' || 'MODEL_AUTH_FAILED' =>
-      'The AI service is unavailable right now ($reason). Nothing was executed.',
+      'AI offline: the AI service cannot be reached right now ($reason; no internet?). Nothing was executed. The Offline AI still answers.',
     'MODEL_REFUSED' => 'The AI declined this request. Nothing was executed.',
     'MODEL_QUOTA_EXHAUSTED' => 'The AI quota for today is used up. Nothing was executed. Missions and simulations still work.',
     'MODEL_INVALID_OUTPUT' || 'MODEL_MAX_TOKENS' => 'The AI returned an unusable answer. Nothing was executed. Try rephrasing.',
@@ -345,7 +346,7 @@ class MissionControlState extends ChangeNotifier {
     if (asking) return const GeminiReply.failed('BUSY');
     final e = await askOnce(prompt);
     if (e == null) return const GeminiReply.failed('FAILED');
-    if (e.role == ChatRole.error) return GeminiReply.failed(e.text.contains('not configured') ? 'NOT_CONFIGURED' : 'FAILED');
+    if (e.role == ChatRole.error) return GeminiReply.failed((e.text.contains('no AI key') || e.text.contains('not configured')) ? 'NOT_CONFIGURED' : 'FAILED');
     return e.text.trim().isEmpty ? const GeminiReply.failed('FAILED') : GeminiReply.ok(e.text);
   }
 

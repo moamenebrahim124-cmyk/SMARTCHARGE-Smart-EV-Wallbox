@@ -9,6 +9,7 @@
 #include "../core/WallboxController.h"
 #include "../util/Lock.h"
 #include "CloudRootCa.h"
+#include "LanUrl.h"
 #include "Protocol.h"
 
 namespace {
@@ -122,13 +123,23 @@ void CloudLink::run() {
 
 int CloudLink::post(const char* path, const String& body, String& response, const char* extraHeader,
                     const char* extraValue) {
+  // https: TLS with certificate verification (internet backend). http: ONLY to a
+  // private LAN IPv4 (demo/defense laptop backend) - see LanUrl.h. Anything else refused.
+  const lanurl::Kind kind = lanurl::classify(url_.c_str());
+  if (kind == lanurl::Kind::Refused) return -2;
   NetworkClientSecure tls;
-  tls.setCACert(kCloudRootCAs);  // verify the server certificate chain
-  tls.setTimeout(8);
+  NetworkClient plain;
   HTTPClient http;
   http.setConnectTimeout(8000);
   http.setTimeout(8000);
-  if (!http.begin(tls, url_ + path)) return -1;
+  if (kind == lanurl::Kind::Https) {
+    tls.setCACert(kCloudRootCAs);  // verify the server certificate chain
+    tls.setTimeout(8);
+    if (!http.begin(tls, url_ + path)) return -1;
+  } else {
+    plain.setTimeout(8);
+    if (!http.begin(plain, url_ + path)) return -1;
+  }
   http.addHeader("Content-Type", "application/json");
   if (secret_.length()) http.addHeader("Authorization", "Device " + deviceId_ + ":" + secret_);
   if (extraHeader) http.addHeader(extraHeader, extraValue);
@@ -254,6 +265,13 @@ bool CloudLink::provision() {
     provKey_ = "";
   }
   while (url_.endsWith("/")) url_.remove(url_.length() - 1);
+  if (lanurl::classify(url_.c_str()) == lanurl::Kind::Refused) {
+    Serial.printf("[cloud] provision REFUSED: %s (use https://, or http:// only to a private LAN IPv4)\n", url_.c_str());
+    url_ = savedUrl;
+    return false;
+  }
+  if (lanurl::classify(url_.c_str()) == lanurl::Kind::LanHttp)
+    Serial.println("[cloud] NOTE: plain HTTP to a local-network backend (demo laptop): not encrypted, private Wi-Fi only");
   secret_ = "";  // registration is authenticated by the registration key, not a device secret
   JsonDocument d;
   d["deviceId"] = deviceId_;

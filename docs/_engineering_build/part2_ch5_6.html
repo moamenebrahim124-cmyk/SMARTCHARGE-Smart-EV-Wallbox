@@ -1,0 +1,376 @@
+
+<!-- ===================================================== CHAPTER 5 -->
+<h1 id="ch5"><span class="num">5</span>Firmware</h1>
+
+<h2 id="s5-1">5.1 Toolchain, image and build profiles</h2>
+<p>The firmware is written in C++17 for the Arduino core for ESP32 (version 3.3.12, which is built on ESP-IDF and FreeRTOS) and compiled reproducibly with <code>arduino-cli</code> for the board <code>esp32:esp32:esp32</code> with the partition scheme <code>min_spiffs</code> (application slot 1920&nbsp;KB; non-volatile storage at 0x9000, 20&nbsp;KB). The build refuses to compile with any other partition scheme. The delivered image of firmware 1.7.0 is 1,385,872&nbsp;bytes (≈ 70&nbsp;% of the application slot). No file system is used; all persistent data lives in NVS. Libraries: ArduinoJson (JSON), ESPAsyncWebServer/AsyncTCP (HTTP and WebSocket), LovyanGFX (display), MFRC522 (reader).</p>
+<p>Three mutually exclusive <b>build profiles</b> decide whether the relay may drive hardware. The safe profile is the default; the other two are guarded by compile-time checks.</p>
+<table>
+<thead><tr><th style="width:42mm">Profile (build flags)</th><th>Behaviour</th><th style="width:44mm">Compile-time guards</th></tr></thead>
+<tbody>
+<tr><td><b>Default</b><br><code>RELAY_HW_DISABLED=1</code></td><td>GPIO12 is driven LOW at all times. The complete state machine and relay logic run (“logic ON”), the contactor feedback is simulated, the coil is never energized. This is the build installed on the box.</td><td>—</td></tr>
+<tr><td><b>Demonstration</b><br><code>DEMO_MODE=1</code></td><td>Relay enabled for a supervised demonstration with no load connected: the controller stops a session cleanly after 60&nbsp;s; the coil interlock enforces an independent 65&nbsp;s maximum ON time.</td><td rowspan="2">real sensors and the real MFRC522 reader mandatory; all simulation hooks compiled out; commissioned build only with <code>HW_CHECKLIST_SIGNED=1</code></td></tr>
+<tr><td><b>Commissioned</b><br><code>MAINS_COMMISSIONED=1</code></td><td>Normal charging. A session is ended cleanly after 24&nbsp;h of continuous charging; the coil interlock’s independent backstop acts at 24&nbsp;h + 2&nbsp;min. 24&nbsp;h at 16&nbsp;A × 230&nbsp;V corresponds to ≈ 88&nbsp;kWh at the wall, enough for a full charge of an ≈ 80&nbsp;kWh battery including losses.</td></tr>
+</tbody></table>
+
+<div class="why">
+<div class="t">DECISION — A relay-disabled default build and compile-time profile guards</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>The firmware can be developed, flashed and tested on the real box with mains connected without any possibility of energizing the outlet.</li>
+<li>A build that can energize the coil cannot be produced by accident: it requires an explicit flag and, for normal charging, a signed hardware checklist.</li>
+<li>Simulation features (simulated cards, simulated meter, fault injection) are physically absent from any build that can drive the relay.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li>A run-time “test mode” switch could be toggled by a command, a corrupted setting or a bug; a compile-time property cannot.</li>
+<li>One universal build would have to contain simulation code paths next to the relay driver, which is exactly the coupling the design avoids.</li>
+</ul></div>
+</div></div>
+
+<h2 id="s5-2">5.2 Task architecture</h2>
+<figure>
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="10.5">
+<rect x="10" y="10" width="230" height="250" rx="8" fill="#eef4fa" stroke="#1f5f8b"/>
+<text x="125" y="30" text-anchor="middle" font-weight="700" fill="#1f5f8b">CORE 0</text>
+<rect x="24" y="44" width="202" height="84" rx="5" fill="#fff" stroke="#1f5f8b"/>
+<text x="34" y="62" font-weight="700">metering task</text><text x="34" y="77" font-size="9.5">priority 1, stack 6 KB</text><text x="34" y="92" font-size="9.5">800 samples @ 4 kHz → window</text><text x="34" y="107" font-size="9.5">RMS, P, PF, f, validity</text><text x="34" y="121" font-size="9.5">publishes Measurement (spinlock)</text>
+<rect x="24" y="142" width="202" height="46" rx="5" fill="#f7f7f7" stroke="#999"/>
+<text x="34" y="160" font-weight="600">Wi-Fi / TCP/IP stack</text><text x="34" y="176" font-size="9.5">system tasks (higher priority)</text>
+<text x="24" y="210" font-size="9.2" fill="#444">Sampling uses real timestamps: pre-emption</text><text x="24" y="223" font-size="9.2" fill="#444">by Wi-Fi only adds jitter; windows with a</text><text x="24" y="236" font-size="9.2" fill="#444">gap &gt; 10 ms are discarded.</text>
+<rect x="254" y="10" width="496" height="250" rx="8" fill="#eef8f1" stroke="#1e8449"/>
+<text x="502" y="30" text-anchor="middle" font-weight="700" fill="#1e8449">CORE 1</text>
+<rect x="268" y="44" width="230" height="140" rx="5" fill="#fff" stroke="#1e8449" stroke-width="1.6"/>
+<text x="278" y="62" font-weight="700">loopTask (Arduino loop, 8 KB)</text>
+<g font-size="9.5"><text x="278" y="78">1. controller.tick(): RFID, measurement, supervision</text><text x="278" y="93">2. updateLink(): communication-loss policy</text><text x="278" y="108">3. relay.service(): heartbeat + coil interlock</text><text x="278" y="123">4. AI pause request → state machine only</text><text x="278" y="138">5. display snapshot → TFT render</text><text x="278" y="153">6. API, Wi-Fi, serial console, statistics</text><text x="278" y="170" fill="#8a2424">loop watchdog: no return in 5 s → reset</text></g>
+<rect x="512" y="44" width="226" height="40" rx="5" fill="#fff" stroke="#1e8449"/><text x="522" y="61" font-weight="700">rfid task (4 KB)</text><text x="522" y="76" font-size="9.5">poll 80 ms, health check 2 s</text>
+<rect x="512" y="92" width="226" height="40" rx="5" fill="#fff" stroke="#1e8449"/><text x="522" y="109" font-weight="700">cloud task (12 KB)</text><text x="522" y="124" font-size="9.5">HTTPS sync 1–15 s, backoff ≤ 30 s</text>
+<rect x="512" y="140" width="226" height="44" rx="5" fill="#fff" stroke="#6c4f9c"/><text x="522" y="157" font-weight="700">anomaly task (6 KB)</text><text x="522" y="172" font-size="9.5">1 frame/s, advisory only</text>
+<rect x="268" y="196" width="470" height="54" rx="5" fill="#fdf0ee" stroke="#b03a2e" stroke-width="1.6"/>
+<text x="278" y="214" font-weight="700" fill="#8a2424">esp_timer task — coil guard (every 100 ms)</text>
+<text x="278" y="230" font-size="9.5">If loopTask has not refreshed the relay heartbeat for 2 s, force GPIO12 LOW and latch.</text>
+<text x="278" y="244" font-size="9.5">Runs independently of loop(); it can only ever drive the pin LOW.</text>
+</svg>
+<figcaption>Figure 5.1 — FreeRTOS tasks and their placement on the two cores. Controller state is protected by a mutex (<code>StateLock</code>); the latest measurement by a spinlock.</figcaption>
+</figure>
+
+<div class="why">
+<div class="t">DECISION — Dedicated, pinned tasks; decisions only in the loop task</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>Sampling at 4&nbsp;kHz needs a task that is not blocked by network or display I/O; core 0 is reserved for it.</li>
+<li>Slow or blocking I/O (TLS handshakes, RFID SPI, AI computation) runs in its own task, so it cannot delay supervision.</li>
+<li>All state changes happen in one place (loopTask, under one lock), which keeps the state machine deterministic and testable.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Single super-loop:</b> a 2–8&nbsp;s TLS request would stall measurement and supervision.</li>
+<li><b>Timer-interrupt sampling:</b> <code>analogReadMilliVolts()</code> is not interrupt-safe; time-stamped task sampling with gap rejection is simpler and verifiable.</li>
+</ul></div>
+</div></div>
+
+<h2 id="s5-3">5.3 Module overview</h2>
+<p>The source tree is organised by responsibility. Policy classes in <code>core/</code> and <code>metering/</code> are pure C++ without Arduino dependencies, so they are compiled and tested on a PC (Chapter 10). Hardware access is isolated in <code>hal/</code>.</p>
+<table class="small">
+<thead><tr><th style="width:42mm">File</th><th>What it does and how</th><th style="width:52mm">Why it is designed this way</th></tr></thead>
+<tbody>
+<tr><td colspan="3"><b>Top level</b></td></tr>
+<tr><td><code>smartcharge_wallbox.ino</code></td><td>Instantiates all objects; <code>setup()</code> calls <code>relay.begin()</code> first, prints the boot banner, starts metering, AI, Wi-Fi, API and cloud, enables the loop watchdog; <code>loop()</code> runs the sequence of Figure 5.1; implements the guarded calibration and noise-capture commands.</td><td>Relay driven LOW before anything else runs; one place where the per-iteration safety sequence is visible.</td></tr>
+<tr><td><code>config.h</code></td><td>All build profiles, pins and thresholds (Appendix-style constants used throughout this report) with <code>static_assert</code> range checks.</td><td>One source of truth; impossible combinations fail at compile time.</td></tr>
+<tr><td><code>types.h</code></td><td>Charging states, RFID states, fault bit flags, rejection reasons, the <code>Measurement</code> structure; wire names shared with the app.</td><td>Identical vocabulary in firmware, protocol, backend and app.</td></tr>
+<tr><td colspan="3"><b>core/ — decisions (host-testable)</b></td></tr>
+<tr><td><code>WallboxController.*</code></td><td>The state machine (Section 5.4): commands, RFID handling, supervision, sessions (ring of 12), events (ring of 40), energy integration, NVS configuration.</td><td>Single authority over the contactor; every input goes through it.</td></tr>
+<tr><td><code>StartGuard.h</code></td><td>Issues the single-use 60&nbsp;s authorization ID at card acceptance; validates START; remembers the owner card; <code>CommandIdCache</code> rejects replayed command IDs (32 entries).</td><td>Binds every START to a physical card tap.</td></tr>
+<tr><td><code>RelayLogic.h</code></td><td>What the controller asked for: OFF at boot; ON refused during a fault or within the minimum OFF time; OFF always immediate.</td><td>First layer of the relay decision.</td></tr>
+<tr><td><code>CoilInterlock.h</code></td><td>Whether the coil may be energized now (eight conditions, latching) and the heartbeat guard check.</td><td>Second, independent layer (Section 5.6).</td></tr>
+<tr><td><code>SwitchTiming.h</code></td><td>Minimum OFF 30&nbsp;s before any ON (also after reset); minimum ON 30&nbsp;s before an automatic, non-protective OFF.</td><td>Protects the contactor and the charger from chatter (Section 5.7).</td></tr>
+<tr><td><code>AutoResume.h</code></td><td>The only automatic re-energizing path: all automatic pause causes cleared, all preconditions met, minimum switch intervals elapsed.</td><td>No hidden second resume path.</td></tr>
+<tr><td><code>UndervoltagePolicy.h</code></td><td>OK ↔ UNDERVOLTAGE with time hysteresis (195&nbsp;V/10&nbsp;s, 200&nbsp;V/30&nbsp;s); configuration rejected if the stop threshold is ≤ 190&nbsp;V.</td><td>Short dips never stop charging; ordered reaction before the VA-Protector.</td></tr>
+<tr><td><code>LoadManager.h</code></td><td>House-current limit with hysteresis: pause after 5 windows above the limit; resume after 60&nbsp;s below (limit − 16&nbsp;A − 4&nbsp;A); ≥ 120&nbsp;s between automatic switches.</td><td>Ready for an optional house CT; without it the function reports DISABLED and never invents a reading.</td></tr>
+<tr><td><code>WeldedDetector.h</code></td><td>Current &gt; max(4.0&nbsp;A, 2 × cut-off) for 5&nbsp;s while the contactor is commanded open, judged 3&nbsp;s after opening.</td><td>Only way to see a welded contact without an auxiliary contact.</td></tr>
+<tr><td><code>CommLink.h</code></td><td>Link states ONLINE / OFFLINE / RECONNECTED, remote-command gate, offline telemetry buffer (120 × 16&nbsp;B).</td><td>Section 7.5.</td></tr>
+<tr><td><code>CommandOrigin.h</code></td><td>Commands whose ID starts with <code>ai-</code> may only be STOP, PAUSE or read (GET_*).</td><td>Last line of the advisory-only AI rule, enforced on the device.</td></tr>
+<tr><td><code>CardDirectory.*</code>, <code>Records.h</code>, <code>Elapsed.h</code></td><td>Card list in NVS (max. 10; enrolment window 30&nbsp;s); session and event records; overflow-safe time comparisons.</td><td>Small, testable building blocks.</td></tr>
+<tr><td colspan="3"><b>hal/ — hardware access</b></td></tr>
+<tr><td><code>RelayController.h</code></td><td>The only code that writes GPIO12; combines RelayLogic and CoilInterlock; runs the 100&nbsp;ms <code>esp_timer</code> guard; evaluation and pin write inside a critical section.</td><td>One writer, two layers, one independent watchdog.</td></tr>
+<tr><td><code>RelayContactor.h</code></td><td>Contactor adapter: commands go to the relay; feedback is simulated in the default build and inferred from the coil output in relay-live builds.</td><td>No auxiliary contact is fitted.</td></tr>
+<tr><td><code>AdcSensors.h</code></td><td>ADC1 channels at 11&nbsp;dB with eFuse calibration; per-window min/max/mean and fault classification; calibration factors in NVS with provenance (reference / nominal).</td><td>Calibration is data, not code.</td></tr>
+<tr><td><code>Mfrc522RfidReader.*</code></td><td>Reader task: polling, card-removal detection, health check, re-initialization.</td><td>A reader failure is visible and non-blocking for running sessions.</td></tr>
+<tr><td><code>Interfaces.h</code>, <code>TftPins.h</code>, <code>TftDisplayConfig.h</code></td><td>Abstract interfaces (sensors, contactor, reader, supply) and the verified display configuration.</td><td>Real and simulated hardware are interchangeable for testing.</td></tr>
+<tr><td colspan="3"><b>metering/ — measurement</b></td></tr>
+<tr><td><code>MeasurementEngine.*</code></td><td>Sampling task, gap rejection, despiking, current noise filter, per-channel classification and debounce, publication.</td><td>Chapter 6.</td></tr>
+<tr><td><code>PowerCalculator.*</code></td><td>Time-weighted RMS, active power, PF, zero-crossing frequency; energy integrator.</td><td>Same algorithm for simulated and real samples.</td></tr>
+<tr><td><code>ChannelValidity.h</code></td><td>Channel states (OK, NO_AC, NO_LOAD, STARTING, NOT_CALIBRATED, FLAT_SIGNAL, FLAT_AT_RAIL, MIDPOINT_OUT_OF_RANGE, CLIPPING, FREQ_OUT_OF_RANGE); calibration guard; threshold suggestion.</td><td>An invalid channel never produces a number.</td></tr>
+<tr><td><code>CtNoiseFloor.h</code></td><td>Optional CT noise filter (whole-cycle RMS, boot auto-zero, noise subtraction, dead band), disabled by default.</td><td>Section 6.5.</td></tr>
+<tr><td colspan="3"><b>net/, ui/, sim/, anomaly/, util/</b></td></tr>
+<tr><td><code>WifiManager.*</code></td><td>Station mode with stored credentials; fallback access point “SmartCharge-WB001”; mDNS name <code>smartcharge</code>.</td><td>Works with and without a home router.</td></tr>
+<tr><td><code>ApiServer.*</code>, <code>Protocol.*</code></td><td>Local WebSocket <code>/ws</code> (telemetry 2&nbsp;Hz, events, RFID, acknowledgements) and REST <code>/api/*</code>; protocol v1 frames; command dispatcher with remote gate and origin gate.</td><td>Section 7.2.</td></tr>
+<tr><td><code>CloudLink.*</code>, <code>CloudRootCa.h</code></td><td>Outbound HTTPS to the backend: registration, pairing code, periodic sync carrying telemetry and command acknowledgements; pinned root certificates.</td><td>Section 7.3.</td></tr>
+<tr><td><code>SerialConsole.*</code></td><td>Local commands: status, cards, Wi-Fi, cloud, calibration, undervoltage settings, backup/restore.</td><td>Service access without the app.</td></tr>
+<tr><td><code>SimulationHooks.h</code>, <code>sim/SimulatedHardware.*</code></td><td>Simulated plant (vehicle load, contactor feedback, supply) for the default build and for continuous-integration tests.</td><td>Absent (null) in relay-live builds.</td></tr>
+<tr><td><code>ui/DisplayUi.*</code></td><td>Screen derivation from a snapshot; redraw on change; panel self-recovery.</td><td>Read-only observer; cannot command anything.</td></tr>
+<tr><td><code>anomaly/*</code> (13 files)</td><td>Edge-AI detector: frame source (real or replayed test stream), feature extractor, rules, model constants, detector, policy, task.</td><td>Chapter 9.</td></tr>
+<tr><td><code>util/Lock.h</code></td><td>RAII mutex for controller state.</td><td>No forgotten unlock.</td></tr>
+</tbody></table>
+
+<h2 id="s5-4">5.4 The charging state machine</h2>
+<figure>
+<svg viewBox="0 0 760 520" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="10">
+<defs><marker id="sm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+<marker id="smr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b03a2e"/></marker></defs>
+<g font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="middle">
+<rect x="30" y="52" width="120" height="36" rx="18" fill="#eef4fa" stroke="#1f5f8b" stroke-width="1.6"/><text x="90" y="75">IDLE</text>
+<rect x="30" y="182" width="120" height="36" rx="18" fill="#eef4fa" stroke="#1f5f8b" stroke-width="1.6"/><text x="90" y="205">AUTH_REQUIRED</text>
+<rect x="236" y="117" width="128" height="36" rx="18" fill="#eef4fa" stroke="#1f5f8b" stroke-width="1.6"/><text x="300" y="140">AUTHENTICATING</text>
+<rect x="460" y="117" width="120" height="36" rx="18" fill="#eef8f1" stroke="#1e8449" stroke-width="1.6"/><text x="520" y="140">READY</text>
+<rect x="460" y="272" width="120" height="36" rx="18" fill="#e3f3e9" stroke="#1e8449" stroke-width="2.2"/><text x="520" y="295">CHARGING</text>
+<rect x="632" y="272" width="116" height="36" rx="18" fill="#fdf6e8" stroke="#c27c0e" stroke-width="1.6"/><text x="690" y="295">PAUSED</text>
+<rect x="240" y="272" width="120" height="36" rx="18" fill="#eef4fa" stroke="#1f5f8b" stroke-width="1.6"/><text x="300" y="295">COMPLETED</text>
+<rect x="90" y="422" width="120" height="36" rx="18" fill="#fbeeee" stroke="#b03a2e" stroke-width="1.6"/><text x="150" y="445">FAULT</text>
+<rect x="460" y="422" width="120" height="36" rx="18" fill="#fbeeee" stroke="#b03a2e" stroke-width="1.6"/><text x="520" y="445">GRID_OFF</text>
+</g>
+<g stroke="#333" stroke-width="1.3" fill="none" marker-end="url(#sm)">
+<path d="M150,64 C190,64 220,110 240,124"/>
+<path d="M98,88 L98,180"/>
+<path d="M78,182 L78,90"/>
+<path d="M150,198 C190,196 220,160 244,151"/>
+<path d="M262,153 C230,230 190,228 152,214"/>
+<path d="M364,135 L458,135"/>
+<path d="M520,117 L520,38 L72,38 L72,50"/>
+<path d="M520,153 L520,270"/>
+<path d="M580,284 L630,284"/>
+<path d="M632,300 L582,300"/>
+<path d="M460,290 L362,290"/>
+<path d="M740,308 L740,360 L300,360 L300,310"/>
+<path d="M300,272 L300,155"/>
+<path d="M90,440 L16,440 L16,64 L28,64"/>
+<path d="M580,440 L752,440 L752,14 L112,14 L112,50"/>
+</g>
+<g stroke="#b03a2e" stroke-width="1.4" fill="none" marker-end="url(#smr)"><path d="M150,505 L150,460"/><path d="M520,505 L520,460"/></g>
+<g font-size="9.2" fill="#222">
+<text x="188" y="60">card tap</text>
+<text x="102" y="130">REQUEST_</text><text x="102" y="141">AUTHORIZATION</text>
+<text x="20" y="150" text-anchor="start" transform="rotate(-90 40 150)"> </text>
+<text x="34" y="128">90 s</text><text x="34" y="139">timeout</text>
+<text x="186" y="206">card tap</text>
+<text x="160" y="240">unknown card (DENIED)</text>
+<text x="368" y="127">enrolled card (1.2 s)</text><text x="368" y="150">→ authId, 1 use, 60 s</text>
+<text x="300" y="32">60 s expiry or CANCEL → IDLE (authorization discarded)</text>
+<text x="526" y="185">START(authId)</text><text x="526" y="197">+ preconditions</text><text x="526" y="209">+ min OFF 30 s</text><text x="526" y="221">→ coil ON</text>
+<text x="586" y="276">PAUSE</text><text x="586" y="318">RESUME</text>
+<text x="634" y="250">user · undervoltage</text><text x="634" y="262">· load management</text><text x="634" y="330">user, or auto-resume</text><text x="634" y="342">(UV / load mgmt only)</text>
+<text x="392" y="283">STOP</text><text x="456" y="322" text-anchor="end">owner card tap · no load 20 s</text><text x="456" y="334" text-anchor="end">energy target · 24 h limit</text>
+<text x="490" y="374">STOP (card owner, app, cloud, AI proposal)</text>
+<text x="306" y="215">card tap</text>
+<text x="22" y="476">faults cleared → IDLE</text><text x="22" y="488">(latched: CLEAR_FAULTS)</text>
+<text x="158" y="502" fill="#8a2424">blocking fault (any state) → session ends</text>
+<text x="528" y="497" fill="#8a2424">V &lt; 150 V in 2 windows (any state)</text>
+<text x="590" y="432">grid restored → IDLE</text><text x="590" y="456">(never an automatic restart)</text>
+</g>
+</svg>
+<figcaption>Figure 5.2 — Charging state machine of <code>WallboxController</code>. The coil can only be energized on the transitions READY → CHARGING and PAUSED → CHARGING.</figcaption>
+</figure>
+<table class="small">
+<thead><tr><th style="width:30mm">State</th><th>Meaning</th><th style="width:28mm">Contactor</th></tr></thead>
+<tbody>
+<tr><td>IDLE</td><td>Ready for a card; no authorization pending</td><td>open</td></tr>
+<tr><td>AUTH_REQUIRED</td><td>The app asked to charge; waiting up to 90&nbsp;s for a card</td><td>open</td></tr>
+<tr><td>AUTHENTICATING</td><td>A card was read; validation completes after ≈ 1.2&nbsp;s (“checking card” screen)</td><td>open</td></tr>
+<tr><td>READY</td><td>Card accepted; a single-use authorization ID is valid for 60&nbsp;s</td><td>open</td></tr>
+<tr><td>CHARGING</td><td>Session open; coil commanded ON</td><td>closed (commanded)</td></tr>
+<tr><td>PAUSED</td><td>Session open; coil OFF (user, under-voltage or load-management pause)</td><td>open</td></tr>
+<tr><td>COMPLETED</td><td>Session ended (stopped, no load, energy target, time limit)</td><td>open</td></tr>
+<tr><td>FAULT</td><td>A blocking fault is active; START refused</td><td>open</td></tr>
+<tr><td>GRID_OFF</td><td>Mains absent; cards are ignored; no automatic restart when mains returns</td><td>open (coil unpowered)</td></tr>
+</tbody></table>
+<p><b>Preconditions for every ON</b> (START and RESUME) are checked in this order: grid present; no sensor fault; no other blocking fault; under-voltage policy allows charging; load management allows charging (where enforced); minimum OFF time elapsed. A START inside the minimum OFF time is rejected with <code>MIN_SWITCH_INTERVAL</code> <i>before</i> the authorization is consumed, so the same card grant can be used a few seconds later. Each rejection carries a named reason (for example <code>GRID_UNAVAILABLE</code>, <code>STALE_AUTHORIZATION</code>, <code>UNDERVOLTAGE</code>, <code>OFFLINE</code>), which the app shows to the user.</p>
+
+<h2 id="s5-5">5.5 Start authorization chain</h2>
+<ol>
+<li>A card is presented. If the grid is absent or the reader is faulty, the scan is ignored and the screen says why.</li>
+<li>The state becomes AUTHENTICATING; after ≈ 1.2&nbsp;s the UID is looked up in the NVS card directory.</li>
+<li>Enrolled card: state READY, the user name is shown, and <code>StartGuard</code> issues an 8-hex-digit authorization ID from the hardware random-number generator, bound to that card, valid once and for 60&nbsp;s. Unknown card: “access denied” for 4&nbsp;s, state AUTH_REQUIRED.</li>
+<li>A START command (from the app, the cloud or the serial console) must carry that authorization ID. A wrong, expired, reused or missing ID is rejected with <code>STALE_AUTHORIZATION</code>.</li>
+<li>While charging, tapping the <i>same</i> card stops the session; any other card is ignored and logged.</li>
+</ol>
+
+<h2 id="s5-6">5.6 Safety interlocks</h2>
+<figure>
+<svg viewBox="0 0 760 215" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="10">
+<defs><marker id="ci" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<g fill="#fff" stroke-width="1.5">
+<rect x="8" y="30" width="112" height="92" rx="5" stroke="#7d3c98"/>
+<rect x="140" y="30" width="118" height="92" rx="5" stroke="#1f5f8b"/>
+<rect x="278" y="30" width="118" height="92" rx="5" stroke="#1f5f8b"/>
+<rect x="416" y="30" width="190" height="150" rx="5" stroke="#b03a2e"/>
+<rect x="626" y="30" width="126" height="92" rx="5" stroke="#1e8449"/>
+</g>
+<g font-weight="700" font-size="10.5"><text x="64" y="47" text-anchor="middle" fill="#5a2a76">Requests</text><text x="199" y="47" text-anchor="middle" fill="#1f5f8b">Gates</text><text x="337" y="47" text-anchor="middle" fill="#1f5f8b">Layer 1</text><text x="511" y="47" text-anchor="middle" fill="#8a2424">Layer 2: CoilInterlock</text><text x="689" y="47" text-anchor="middle" fill="#1e5a33">Output</text></g>
+<g font-size="9.2">
+<text x="16" y="64">RFID card (local)</text><text x="16" y="78">app (WebSocket/REST)</text><text x="16" y="92">cloud relay</text><text x="16" y="106">AI proposal (ai- ID)</text><text x="16" y="118">serial console</text>
+<text x="148" y="64">remote gate: OFFLINE</text><text x="148" y="76">→ only STOP / GET</text><text x="148" y="92">origin gate: ai- →</text><text x="148" y="104">only STOP/PAUSE/GET</text><text x="148" y="118">duplicate-ID check</text>
+<text x="286" y="64">state machine +</text><text x="286" y="76">preconditions +</text><text x="286" y="88">authId + min OFF</text><text x="286" y="104">RelayLogic: fault</text><text x="286" y="116">→ OFF, min OFF 30 s</text>
+<text x="424" y="64">1 build allows relay (profile)</text><text x="424" y="78">2 relay logic ON</text><text x="424" y="92">3 no blocking fault</text><text x="424" y="106">4 loop heartbeat &lt; 2 s</text><text x="424" y="120">5 valid measurement &lt; 2 s old</text><text x="424" y="134">6 no simulation / test override</text><text x="424" y="148">7 max ON time not reached</text><text x="424" y="162">8 grid present at OFF→ON</text><text x="424" y="176" fill="#8a2424">any block while ON → latched OFF</text>
+<text x="634" y="64">GPIO12 HIGH only</text><text x="634" y="76">if all 8 hold</text><text x="634" y="92">→ BC547 → relay</text><text x="634" y="104">→ contactor coil</text>
+</g>
+<g stroke="#333" stroke-width="1.4" marker-end="url(#ci)"><line x1="120" y1="76" x2="138" y2="76"/><line x1="258" y1="76" x2="276" y2="76"/><line x1="396" y1="76" x2="414" y2="76"/><line x1="606" y1="76" x2="624" y2="76"/></g>
+<rect x="626" y="138" width="126" height="64" rx="5" fill="#fdf0ee" stroke="#b03a2e"/>
+<g font-size="9"><text x="634" y="154">esp_timer guard 100 ms</text><text x="634" y="167">heartbeat lost → LOW</text><text x="634" y="182">loop watchdog 5 s →</text><text x="634" y="195">reset → pin LOW (10 kΩ)</text></g>
+<line x1="689" y1="138" x2="689" y2="124" stroke="#b03a2e" stroke-width="1.4" marker-end="url(#ci)"/>
+</svg>
+<figcaption>Figure 5.3 — Defence in depth on the path from a request to the contactor coil.</figcaption>
+</figure>
+<p><b>Two independent layers.</b> <code>RelayLogic</code> records what the controller wants; <code>CoilInterlock</code> decides whether the coil <i>may</i> be energized now. GPIO12 is HIGH only if the logic is ON <i>and</i> all eight interlock conditions hold. If any condition is violated while the coil is ON, the output is forced LOW and the block is <b>latched</b>: a recovered heartbeat or a fresh measurement can never re-energize the coil by itself; only a complete OFF cycle of the logic (stop, fault trip or session end) releases the latch. Because the contactor feedback in relay-live builds is inferred from the coil output, an interlock drop appears to the controller as a feedback mismatch (CONTACTOR fault, 600&nbsp;ms) and the session ends.</p>
+<p><b>Fault supervision.</b> The controller raises the following faults. All except the RFID-reader fault are <i>blocking</i>: they open the contactor, end an active session and refuse START.</p>
+<table class="small">
+<thead><tr><th style="width:44mm">Fault</th><th>Condition</th><th style="width:30mm">Clearing</th></tr></thead>
+<tbody>
+<tr><td>VOLTAGE_SENSOR / CURRENT_SENSOR / SENSOR_FAULT</td><td>8 consecutive invalid windows on a channel (≈ 2&nbsp;s)</td><td>8 valid windows</td></tr>
+<tr><td>INVALID_MEASUREMENT</td><td>No valid window for 2&nbsp;s while the contactor is commanded closed; in relay-live builds any invalid window while energized ends the session at once</td><td>latched: CLEAR_FAULTS</td></tr>
+<tr><td>OVERCURRENT</td><td>Current &gt; limit + 0.5&nbsp;A for more than 2&nbsp;s while charging</td><td>latched: CLEAR_FAULTS</td></tr>
+<tr><td>VOLTAGE_OUT_OF_RANGE</td><td>V &gt; 253&nbsp;V over 5 windows (1 window while energized in relay-live builds)</td><td>automatic when back in range</td></tr>
+<tr><td>CONTACTOR</td><td>Commanded state ≠ feedback for &gt; 600&nbsp;ms while the grid is present</td><td>when consistent and open</td></tr>
+<tr><td>CONTACTOR_WELDED</td><td>Current above the welded threshold for 5&nbsp;s while commanded open (after 3&nbsp;s settle)</td><td>latched: inspect, CLEAR_FAULTS</td></tr>
+<tr><td>RFID_READER (non-blocking)</td><td>Reader version register not answering</td><td>automatic</td></tr>
+</tbody></table>
+
+<h2 id="s5-7">5.7 Minimum ON and OFF times</h2>
+<p><code>SwitchTiming</code> enforces a <b>minimum OFF time of 30&nbsp;s</b> before any coil ON — after every OFF and after every reset — and a <b>minimum ON time of 30&nbsp;s</b> before an <i>automatic, non-protective</i> OFF (a load-management pause). <code>RelayLogic</code> enforces the same 30&nbsp;s minimum OFF time independently at the driver level. Protective and user-initiated OFFs are <b>never delayed</b>: STOP from any source, faults, grid loss, under-voltage, stale data and interlock drops switch off immediately. The values are constrained by <code>static_assert</code> to the range 30–60&nbsp;s.</p>
+<p><i>Example.</i> A user stops at t&nbsp;=&nbsp;0&nbsp;s and taps the card again at t&nbsp;=&nbsp;12&nbsp;s. START is rejected with <code>MIN_SWITCH_INTERVAL</code> (“18&nbsp;s left”), the authorization remains valid, and a START at t&nbsp;≥&nbsp;30&nbsp;s succeeds. A reset loop can therefore never make the contactor chatter.</p>
+
+<div class="why">
+<div class="t">DECISION — 30 s minimum ON/OFF time, with protective OFFs exempt</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>Each contactor operation and each power-up of the charger stresses contacts and the charger’s input stage; vehicles also expect a pause between supply interruptions.</li>
+<li>Oscillating inputs (a house load toggling around a limit, a reset loop) cannot translate into rapid switching.</li>
+<li>Exempting protective OFFs means the timing rule can never delay safety.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>No minimum time:</b> chatter at the hysteresis edges of load management or under-voltage would be possible.</li>
+<li><b>Delaying every OFF:</b> would contradict the fail-safe principle.</li>
+<li><b>Longer times (minutes):</b> annoy users who mis-tap; 30–60&nbsp;s matches the stated requirement.</li>
+</ul></div>
+</div></div>
+
+<h2 id="s5-8">5.8 Watchdog and fail-safe behaviour</h2>
+<p>The fail-safe chain rests on a hardware fact: <b>whenever the ESP32 is in reset, GPIO12 is an input held LOW by the external 10&nbsp;kΩ resistor, so the relay and the contactor are OFF.</b> Every software failure is therefore converted into a reset or into a forced LOW:</p>
+<ul>
+<li><b>Boot.</b> <code>relay.begin()</code> is the first statement of <code>setup()</code>: it writes LOW to the output latch, configures the pin as output and writes LOW again, so the pin goes from “input, pulled down” directly to “driven LOW”. The contactor is commanded open, and the 30&nbsp;s minimum OFF time starts.</li>
+<li><b>Loop hang.</b> The Arduino loop watchdog resets the chip if <code>loop()</code> does not return within 5&nbsp;s; long before that, the independent 100&nbsp;ms <code>esp_timer</code> guard drives GPIO12 LOW if the heartbeat is older than 2&nbsp;s.</li>
+<li><b>Brown-out, panic, power loss.</b> The chip resets; the coil is released in hardware. After a power loss the coil has no supply anyway.</li>
+<li><b>Network loss.</b> Does not stop a local session (Section 7.5); the interlock depends only on internal signals.</li>
+</ul>
+<table class="small">
+<thead><tr><th style="width:52mm">Event</th><th>Reaction</th><th style="width:34mm">Status</th></tr></thead>
+<tbody>
+<tr><td>ESP32 reset (EN, USB power cycle) while the relay is ON</td><td>Relay drops at reset, stays OFF after boot</td><td><span class="b hw">HW-VERIFIED</span> (bench, coil disconnected)</td></tr>
+<tr><td>Boot with relay-disabled build</td><td>GPIO12 = 0 throughout boot, 5 EN resets and 2 USB replugs</td><td><span class="b hw">HW-VERIFIED</span></td></tr>
+<tr><td>Mains absent at boot / card tap</td><td>State GRID_OFF; card ignored; START rejected GRID_UNAVAILABLE</td><td><span class="b hw">HW-VERIFIED</span></td></tr>
+<tr><td>Current sensor unplugged</td><td>CURRENT_SENSOR fault in ≈ 2&nbsp;s; START blocked; clears on reconnection</td><td><span class="b hw">HW-VERIFIED</span></td></tr>
+<tr><td>Grid loss while charging</td><td>Session ends GRID_LOSS within ≈ 1&nbsp;s; no automatic restart</td><td><span class="b sw">SW-VERIFIED</span>; <span class="b pd">PENDING</span> with coil</td></tr>
+<tr><td>Loop stall &gt; 2&nbsp;s while ON</td><td>Timer guard forces LOW, latched</td><td><span class="b sw">SW-VERIFIED</span></td></tr>
+<tr><td>Stale or invalid measurement while ON</td><td>Coil dropped (interlock) and session ends with fault</td><td><span class="b sw">SW-VERIFIED</span>; <span class="b pd">PENDING</span> with coil</td></tr>
+<tr><td>Over-current, over-voltage, under-voltage</td><td>Trip, trip, pause respectively</td><td><span class="b sw">SW-VERIFIED</span>; <span class="b pd">PENDING</span> (needs load/variac)</td></tr>
+</tbody></table>
+
+<h2 id="s5-9">5.9 Persistence and service functions</h2>
+<p>Persistent data is stored in NVS namespaces: <code>wallbox</code> (name, current limit, energy target, CT model, house limit, under-voltage settings, session counter), <code>sensorcal</code> (calibration factors with provenance, no-AC threshold, current cut-off, measured noise floors), the card directory, Wi-Fi and cloud credentials. Session history (12 sessions with a power profile of up to 180 points) and the event log (40 events) are kept in RAM and are lost on reboot. The serial console provides status, card enrolment (<code>card add</code>, 30&nbsp;s window), Wi-Fi and cloud provisioning, guarded calibration (<code>cal v|i1 ref &lt;value&gt;</code>), noise capture (<code>cal noise</code>), threshold setting and a backup/restore of the configuration.</p>
+
+<!-- ===================================================== CHAPTER 6 -->
+<h1 id="ch6"><span class="num">6</span>Measurements</h1>
+
+<h2 id="s6-1">6.1 Measurement pipeline</h2>
+<figure>
+<svg viewBox="0 0 760 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="9.6">
+<defs><marker id="mp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<g fill="#fff" stroke="#1f5f8b" stroke-width="1.4">
+<rect x="4" y="20" width="96" height="70" rx="5"/><rect x="114" y="20" width="96" height="70" rx="5"/><rect x="224" y="20" width="96" height="70" rx="5"/><rect x="334" y="20" width="96" height="70" rx="5"/><rect x="444" y="20" width="96" height="70" rx="5"/><rect x="554" y="20" width="96" height="70" rx="5"/><rect x="664" y="20" width="92" height="70" rx="5"/>
+</g>
+<g text-anchor="middle"><text x="52" y="38" font-weight="700">ADC1</text><text x="52" y="53">11 dB, eFuse cal.</text><text x="52" y="66">mV × factor</text><text x="52" y="79">GPIO34 / 35</text>
+<text x="162" y="38" font-weight="700">Window</text><text x="162" y="53">800 samples</text><text x="162" y="66">4 kHz = 200 ms</text><text x="162" y="79">gap &gt; 10 ms → drop</text>
+<text x="272" y="38" font-weight="700">Despike</text><text x="272" y="53">5-point median</text><text x="272" y="66">per channel</text>
+<text x="382" y="38" font-weight="700">Compute</text><text x="382" y="53">DC removal, RMS</text><text x="382" y="66">P, S, PF, f</text><text x="382" y="79">time-weighted</text>
+<text x="492" y="38" font-weight="700">Validity</text><text x="492" y="53">per-channel state</text><text x="492" y="66">debounce 8 windows</text>
+<text x="602" y="38" font-weight="700">Noise filter</text><text x="602" y="53">current cut-off</text><text x="602" y="66">median of 3</text><text x="602" y="79">persistence 3</text>
+<text x="710" y="38" font-weight="700">Publish</text><text x="710" y="53">Measurement</text><text x="710" y="66">≈ 4 per second</text><text x="710" y="79">invalid → null</text></g>
+<g stroke="#333" stroke-width="1.3" marker-end="url(#mp)"><line x1="100" y1="55" x2="112" y2="55"/><line x1="210" y1="55" x2="222" y2="55"/><line x1="320" y1="55" x2="332" y2="55"/><line x1="430" y1="55" x2="442" y2="55"/><line x1="540" y1="55" x2="552" y2="55"/><line x1="650" y1="55" x2="662" y2="55"/></g>
+<text x="380" y="112" text-anchor="middle" font-size="9.2" fill="#444">The controller then derives grid presence, supervision, energy and session statistics from each published window.</text>
+</svg>
+<figcaption>Figure 6.1 — From pin voltage to a published measurement window.</figcaption>
+</figure>
+
+<h2 id="s6-2">6.2 Sampling</h2>
+<p>The metering task reads both channels alternately, paced to one sample pair every 250&nbsp;µs (4&nbsp;kHz). A window of 800 samples spans 200&nbsp;ms, i.e. exactly 10 periods at 50&nbsp;Hz. Each sample is stored with its real timestamp in microseconds. If the largest gap between two samples exceeds 10&nbsp;ms (more than half a mains period, typically caused by a long Wi-Fi interruption), the window is discarded and counted. After each window the task sleeps 40&nbsp;ms to let lower-priority tasks run, which yields about four windows per second. Each instantaneous value is the calibrated pin voltage: <i>x</i>&nbsp;=&nbsp;(pin&nbsp;mV&nbsp;/&nbsp;1000)&nbsp;×&nbsp;factor, where the factor is in volts (or amperes) per volt at the pin. A 5-point running median removes isolated 1–3-sample ADC spikes; on a clean 50&nbsp;Hz sine at 4&nbsp;kHz it changes the waveform by less than 0.05&nbsp;%.</p>
+
+<h2 id="s6-3">6.3 Equations</h2>
+<p>Each sample <i>k</i> represents the time slice around it, with weight <i>w<sub>k</sub></i> = ½ (<i>t<sub>k</sub></i> − <i>t<sub>k−1</sub></i> + <i>t<sub>k+1</sub></i> − <i>t<sub>k</sub></i>). With uniform sampling all weights are equal and the formulas reduce to plain means; when sampling is briefly pre-empted, samples around the gap are weighted correctly instead of biasing the result. With <i>W</i> = Σ<i>w<sub>k</sub></i>:</p>
+<div class="eq">v̄ = (1/W) Σ w<sub>k</sub> v<sub>k</sub> ,  ī = (1/W) Σ w<sub>k</sub> i<sub>k</sub><span class="n">(6.1) DC offset (ADC bias) removal</span></div>
+<div class="eq">V<sub>rms</sub> = √[(1/W) Σ w<sub>k</sub> (v<sub>k</sub> − v̄)²] ,  I<sub>rms</sub> = √[(1/W) Σ w<sub>k</sub> (i<sub>k</sub> − ī)²]<span class="n">(6.2)</span></div>
+<div class="eq">P = (1/W) Σ w<sub>k</sub> (v<sub>k</sub> − v̄)(i<sub>k</sub> − ī) ,  S = V<sub>rms</sub> · I<sub>rms</sub> ,  PF = |P| / S<span class="n">(6.3)</span></div>
+<div class="eq">f = (N<sub>zc</sub> − 1) / (t<sub>last</sub> − t<sub>first</sub>)<span class="n">(6.4)</span></div>
+<p>Active power is the mean of the instantaneous product, so it contains the true phase relation and harmonics; PF is reported only when <i>S</i> &gt; 1&nbsp;VA. The frequency is obtained from rising zero crossings of the voltage: a crossing is accepted only after the signal has fallen below −30&nbsp;% of the peak (hysteresis), its instant is linearly interpolated between the two samples, and crossings closer than 12&nbsp;ms (above 83&nbsp;Hz) are rejected as noise; at least three crossings are required.</p>
+
+<h2 id="s6-4">6.4 Channel validity, grid presence and plausibility</h2>
+<p>Every window classifies each channel separately. A channel is <i>valid</i> in state OK, NO_AC (voltage below the no-AC threshold, 100&nbsp;V by default — a measured “no supply”, reported as 0&nbsp;V) or NO_LOAD (current below the cut-off — reported as 0&nbsp;A). It is <i>invalid</i> in the states STARTING, NOT_CALIBRATED, FLAT_SIGNAL, FLAT_AT_RAIL (sensor disconnected or shorted), MIDPOINT_OUT_OF_RANGE (bias outside 1.40–1.95&nbsp;V), CLIPPING (samples outside 150–3100&nbsp;mV) or FREQ_OUT_OF_RANGE (outside 47–53&nbsp;Hz). An invalid channel carries <b>no value</b> (null on the wire), and a fault in one channel never hides the other. Power, power factor and energy are computed only when both channels are valid. Eight consecutive invalid windows (≈ 2&nbsp;s) raise the channel fault; eight valid windows clear it. The grid is considered present at V<sub>rms</sub> ≥ 150&nbsp;V and lost after two consecutive windows below.</p>
+<p><b>Mains-presence rule (firmware 1.7.1).</b> A bench test with <i>no mains connected</i> once showed about 120&nbsp;V. The cause was measured: 100&nbsp;Hz ripple of the 5&nbsp;V adapter that supplies the ZMPT101B, made worse by a ground loop through the laptop charger, gave 0.1–0.26&nbsp;V at the ADC pin; multiplied by the calibration factor 840 this looks like 80–220&nbsp;V. Since 1.7.1 a voltage counts as mains only if, in the same window, V<sub>rms</sub> ≥ 150&nbsp;V <b>and</b> at least 7 clean rising zero crossings give 47–53&nbsp;Hz (the raw crossing count may not exceed the debounced count by more than one, which rejects 100&nbsp;Hz ripple) <b>and</b> the crest factor is 1.2–1.8 (sine-like). Otherwise the box reports <b>No AC, 0&nbsp;V</b>, counts no energy and refuses to start (<code>core/GridPresence.h</code>, host suite <code>test_mains_presence</code>, 105 checks; verified on the ESP32: serial, TFT and app all show “No AC”). Real mains behind the VA-Protector is never below 190&nbsp;V, so nothing real is rejected.</p>
+
+<h2 id="s6-5">6.5 Noise handling on the current channel</h2>
+<p>The current channel must distinguish “no load” from small currents in the presence of ADC and wiring noise. Three measures act in sequence: (1) a <b>cut-off</b> — the window RMS counts only above a configurable threshold (default 0.4&nbsp;A, maximum 3&nbsp;A; the box is configured to 1.0&nbsp;A), (2) a <b>median of the last three windows</b> for current and power, and (3) <b>persistence</b> — the median must exceed the cut-off for three consecutive windows before a non-zero current is reported. Isolated bursts are thereby suppressed without hiding real charging currents, which are an order of magnitude above the cut-off. An optional filter (<code>CT_NOISE_FILTER=1</code>, disabled by default and <span class="b pd">PENDING HARDWARE TEST</span>) additionally computes RMS over a whole number of mains periods, learns the CT offset and noise floor during the first 20 windows after boot (when the coil is guaranteed OFF by the minimum OFF time), subtracts the noise in quadrature (<i>I</i> = √(<i>I</i><sub>meas</sub>² − <i>I</i><sub>noise</sub>²)) and reports values below max(cut-off, 1.5 × noise) as BELOW_NOISE_FLOOR — used internally as 0&nbsp;A and never displayed as a measurement.</p>
+
+<div class="why">
+<div class="t">DECISION — Window-based RMS with per-channel validity instead of simple peak or average detection</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>True RMS and mean-product power remain correct for distorted waveforms (charger input stages draw non-sinusoidal current).</li>
+<li>An integer number of mains periods per window (10 at 50&nbsp;Hz) minimises leakage.</li>
+<li>Per-channel validity guarantees that an unplugged or saturated sensor yields “unknown”, never a plausible-looking wrong number that could feed protection or billing.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Peak × 0.707:</b> valid for pure sines only; wrong for charger currents.</li>
+<li><b>Dedicated metering IC (e.g. ATM90E26):</b> better accuracy, but an extra SPI device, extra isolation design and parts not available for the project; the ESP32 ADC suffices for supervision-grade metering.</li>
+<li><b>Single “window valid” flag:</b> would blank the voltage reading because of a current-sensor problem.</li>
+</ul></div>
+</div></div>
+
+<h2 id="s6-6">6.6 Energy</h2>
+<div class="eq">E<sub>n</sub> = E<sub>n−1</sub> + P<sub>n</sub> · Δt<sub>n</sub> / 3 600 000   [Wh, with P in W and Δt in ms]<span class="n">(6.5)</span></div>
+<p>Energy is integrated only for positive power, only while the contactor is closed (feedback) and the grid present, and only over the real time between two fully valid windows that are less than 2&nbsp;s apart; a gap therefore never inflates the energy. The value is <b>energy metered at the wall</b> (AC side). The energy stored in the battery is lower by the charger and battery losses (the planning code assumes 90&nbsp;% efficiency unless the user enters a value).</p>
+
+<h2 id="s6-7">6.7 Calibration</h2>
+<p><b>Voltage.</b> The factor was determined from a reference reading: 222&nbsp;V on the VA-Protector display corresponded to 0.26421&nbsp;V RMS at GPIO35, giving 222 / 0.26421 = 840.2. Five verification readings (221.23 / 222.61 / 223.01 / 222.39 / 221.98&nbsp;V against 222&nbsp;V) were within −0.35&nbsp;% … +0.45&nbsp;% <span class="b hw">HW-VERIFIED</span>. The reference is the VA-Protector display, not a laboratory true-RMS meter, so the absolute accuracy is limited by that display.</p>
+<p><b>Current.</b> The channel uses the nominal scale of the SCT-013-100 (100&nbsp;A per volt) and is labelled <i>NOMINAL / UNVERIFIED</i> everywhere until a reference calibration is done. The procedure is: connect a resistive load of known size (for example a 2&nbsp;kW heater, ≈ 9&nbsp;A), measure the outlet current with a clamp meter, and enter <code>cal i1 ref &lt;A&gt;</code>. The firmware accepts the factor only if the channel is clean (no clipping, bias within range), the signal is at least 20&nbsp;mV RMS (= 2&nbsp;A) and the new factor lies within ±50&nbsp;% of the nominal scale; the acceptance criterion is ±5&nbsp;% against the clamp meter. <span class="b pd">PENDING HARDWARE TEST</span>; it requires the noise floor of Section 4.8 to be reached first. <b>No accuracy figure is claimed for current, power or energy.</b></p>
+
+<h2 id="s6-8">6.8 Cost with the Egyptian residential tariff</h2>
+<p>The Egyptian residential tariff is <b>tiered by monthly consumption</b>, not by time of day. The segmented rule implemented in the backend (<code>tariff.js</code>) and mirrored exactly in the app and the Python tools is:</p>
+<ul>
+<li>≤ 100&nbsp;kWh: first 50&nbsp;kWh at rate b1, the rest at b2;</li>
+<li>101–650&nbsp;kWh: progressive from 0&nbsp;kWh — 0–200 at b3, 201–350 at b4, 351–650 at b5;</li>
+<li>651–1000&nbsp;kWh: <b>all</b> kWh of the month at b6; above 1000&nbsp;kWh: all kWh at b7;</li>
+<li>plus fixed monthly charges (≈ 35.6&nbsp;EGP, derived from one bill).</li>
+</ul>
+<table>
+<thead><tr><th>Table (EGP/kWh)</th><th>b1</th><th>b2</th><th>b3</th><th>b4</th><th>b5</th><th>b6</th><th>b7</th><th>Label</th></tr></thead>
+<tbody>
+<tr><td>Valid before 1 Aug 2026</td><td>0.68</td><td>0.78</td><td>0.95</td><td>1.55</td><td>1.95</td><td>2.10</td><td>2.58</td><td>reproduces a real July&nbsp;2026 bill</td></tr>
+<tr><td>Valid from 1 Aug 2026</td><td>0.68</td><td>0.87</td><td>1.00</td><td>1.73</td><td>2.18</td><td>2.35</td><td>2.89</td><td>≈ approximate</td></tr>
+</tbody></table>
+<p><i>Validation.</i> The July&nbsp;2026 bill (352&nbsp;kWh) is reproduced exactly: 200 × 0.95 + 150 × 1.55 + 2 × 1.95 = 426.4&nbsp;EGP, plus 35.6&nbsp;EGP fixed = 462.0&nbsp;EGP. The table valid from August&nbsp;2026 has not yet been checked against an official document or a later bill and is therefore always labelled “≈ Approx.” in the app.</p>
+<p><b>Cost of a session</b> is defined as the difference of two monthly bills, so that a session that pushes the month into a higher bracket is charged correctly:</p>
+<div class="eq">C<sub>session</sub> = Bill(E<sub>MTD</sub> + E<sub>session</sub>) − Bill(E<sub>MTD</sub>)<span class="n">(6.6)</span></div>
+<p><i>Worked example (computed by the project code, table from August 2026).</i> Household month-to-date consumption 300&nbsp;kWh, EV session 20&nbsp;kWh. Bill(300) = 200 × 1.00 + 100 × 1.73 = 373.0 (+ 35.6) EGP; Bill(320) = 200 + 120 × 1.73 = 407.6 (+ 35.6) EGP; the session costs <b>34.6&nbsp;EGP</b> (1.73&nbsp;EGP/kWh marginal). Near the 650&nbsp;kWh boundary the effect is drastic: Bill(650) = 1113.5&nbsp;EGP but Bill(651) = 651 × 2.35 = 1529.85&nbsp;EGP, so the 651st kilowatt-hour adds ≈ 416&nbsp;EGP. The app warns about such “cliffs” before charging. The TFT shows only an indicative cost at the first-bracket rate; the authoritative cost is computed in the app.</p>
+
+<div class="why">
+<div class="t">DECISION — Cost as a bill difference with versioned, labelled tariff tables</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>Under a tiered tariff the price of a kWh depends on how much was used before; only the bill difference captures bracket crossings and the 650&nbsp;kWh cliff.</li>
+<li>Versioning by billing month keeps old sessions priced with the table that was valid then.</li>
+<li>One implementation (and identical test vectors) in backend, app and Python avoids contradictory numbers.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Flat price per kWh:</b> wrong whenever a session crosses a bracket.</li>
+<li><b>Time-of-use optimisation:</b> meaningless here: Egypt has no residential time-of-use tariff, so charging at night does not reduce the price (the planner says so explicitly).</li>
+</ul></div>
+</div></div>
+
+<h2 id="s6-9">6.9 A numerical walk-through</h2>
+<p>With the charger set to 16&nbsp;A on a 230&nbsp;V supply: the CT delivers 0.16&nbsp;V RMS (0.453&nbsp;V peak-to-peak around 1.65&nbsp;V); the voltage channel carries 230 / 840.2 = 0.274&nbsp;V RMS. For a resistive-like charger input (PF ≈ 1) the firmware computes P ≈ 230 × 16 = 3.68&nbsp;kW, about 0.92&nbsp;kWh per 15-minute interval, and 3.68&nbsp;kWh per hour. A 20&nbsp;kWh session therefore lasts about 5.4&nbsp;h at the wall; with 90&nbsp;% efficiency it adds ≈ 18&nbsp;kWh to the battery. These are design values; the current-dependent quantities become measured values only after the current calibration.</p>

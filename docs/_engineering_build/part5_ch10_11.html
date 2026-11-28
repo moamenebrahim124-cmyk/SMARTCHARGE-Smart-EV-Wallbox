@@ -1,0 +1,182 @@
+
+<!-- ===================================================== CHAPTER 10 -->
+<h1 id="ch10"><span class="num">10</span>Testing</h1>
+
+<h2 id="s10-1">10.1 Test strategy</h2>
+<p>The test strategy follows the risk of each part. Logic that decides about energy is written as pure C++ and tested exhaustively on a PC; algorithms implemented in more than one language are bound together by shared test vectors; the backend and the app are tested with mocks; and everything that involves the physical box follows a written procedure in which the expected result is stated in advance and the actual result is recorded by the owner of the hardware. Nothing is declared working on hardware without a recorded observation.</p>
+<figure>
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="10">
+<polygon points="380,10 520,70 240,70" fill="#fdf0d8" stroke="#c27c0e"/>
+<polygon points="240,74 520,74 590,124 170,124" fill="#e3f3e9" stroke="#1e8449"/>
+<polygon points="170,128 590,128 660,180 100,180" fill="#e1ecf8" stroke="#1f5f8b"/>
+<text x="380" y="46" text-anchor="middle" font-weight="700">Hardware procedure</text><text x="380" y="60" text-anchor="middle" font-size="9">A–F, checklist H1–H26</text>
+<text x="380" y="96" text-anchor="middle" font-weight="700">Integration and cross-language parity</text><text x="380" y="112" text-anchor="middle" font-size="9">golden vectors (twin, forecast, tariff) · C ↔ Python anomaly parity · Simulator · build profiles</text>
+<text x="380" y="152" text-anchor="middle" font-weight="700">Unit tests</text><text x="380" y="168" text-anchor="middle" font-size="9">firmware host tests (756 checks) · backend (112) · app (368) · Edge-AI Python (70)</text>
+<text x="380" y="202" text-anchor="middle" font-size="9.4" fill="#444">Few, slow, expensive tests at the top; many fast, automated tests at the bottom.</text>
+</svg>
+<figcaption>Figure 10.1 — Test pyramid of the project.</figcaption>
+</figure>
+
+<h2 id="s10-2">10.2 Automated tests</h2>
+<table class="small">
+<thead><tr><th style="width:44mm">Suite</th><th>What it proves</th><th style="width:26mm">Result</th></tr></thead>
+<tbody>
+<tr><td colspan="3"><b>Firmware host tests</b> (g++ on a PC, 13 suites, 756 checks, last run 27 Nov 2026)</td></tr>
+<tr><td><code>test_coil_interlock</code></td><td>All interlock conditions, latching, heartbeat guard, minimum ON/OFF timing, AI-origin gate</td><td class="r">334/334</td></tr>
+<tr><td><code>test_ct_noise</code></td><td>Optional CT noise filter: whole-cycle RMS, boot zero, subtraction, dead band</td><td class="r">93/93</td></tr>
+<tr><td><code>test_relay_logic</code></td><td>Relay policy and START authorization guard (single use, expiry, owner card, replay)</td><td class="r">69/69</td></tr>
+<tr><td><code>test_anomaly</code></td><td>Features, rules, model and policy against the expected test-stream output</td><td class="r">51/51</td></tr>
+<tr><td><code>test_channel_validity</code></td><td>Per-channel states, debounce, calibration guard</td><td class="r">48/48</td></tr>
+<tr><td><code>test_comm_link</code></td><td>OFFLINE detection, remote gate, STOP always allowed, buffer, reconnection</td><td class="r">36/36</td></tr>
+<tr><td><code>test_undervoltage</code></td><td>195&nbsp;V/10&nbsp;s and 200&nbsp;V/30&nbsp;s hysteresis, 190&nbsp;V rule</td><td class="r">32/32</td></tr>
+<tr><td><code>test_build_profiles</code></td><td>Profile guards compile/fail as intended; only the relay controller writes GPIO12</td><td class="r">26/26</td></tr>
+<tr><td><code>test_load_manager</code></td><td>Pause/resume hysteresis and switch intervals</td><td class="r">20/20</td></tr>
+<tr><td><code>test_welded_contactor</code></td><td>Welded-contactor threshold, settle and timing</td><td class="r">19/19</td></tr>
+<tr><td><code>test_gpio_map</code>, <code>test_ct_config</code>, <code>test_power_calc</code></td><td>Pin map; CT model scales; RMS/power/frequency including a real bench window</td><td class="r">11 + 10 + 7</td></tr>
+<tr><td colspan="3"><b>Other suites</b></td></tr>
+<tr><td>Backend (<code>npm test</code>)</td><td>Relay API, security, Mission Control, agent safety with a mock model, planner grounding, twin and forecast golden vectors, tariff, diagnosis</td><td class="r">112/112 (27 Nov 2026)</td></tr>
+<tr><td>App (<code>flutter test</code>)</td><td>Models, codec, controller, cost, twin port, assistant, isolation of simulation from hardware paths, screens</td><td class="r">368 passed, 2 skipped</td></tr>
+<tr><td>Edge AI (<code>pytest</code>)</td><td>Data preparation, features and rules, models, C ↔ Python parity, Egyptian tariff</td><td class="r">70 passed, 1 skipped</td></tr>
+<tr><td>Visual QA capture</td><td>120 screens in 2 languages, light/dark, phone/tablet</td><td class="r">0 layout errors</td></tr>
+<tr><td>Firmware builds</td><td>Default, demonstration and commissioned profiles compile; commissioned refuses without the signed-checklist flag</td><td class="r">pass</td></tr>
+</tbody></table>
+
+<h2 id="s10-3">10.3 Hardware test procedure</h2>
+<p>The procedure (<code>HARDWARE_TEST_PROCEDURE.md</code>) is organised so that risk increases step by step and each section is entered only after the previous one has passed. Every step lists the exact expected serial output and physical observation, with blank “Actual” and “Pass/Fail” columns.</p>
+<table class="small">
+<thead><tr><th style="width:38mm">Section</th><th>Scope</th><th style="width:30mm">Conditions</th></tr></thead>
+<tbody>
+<tr><td>A. Default build</td><td>Boot banner, GPIO12 LOW during boot and resets, mains-off behaviour, START refused without grid, minimum OFF time, sensor-unplug fault, noise capture</td><td>Relay held LOW; mains off, then on with the box closed</td></tr>
+<tr><td>B. Relay driver only</td><td>Demonstration build: START refused for 30&nbsp;s after boot, relay ON/OFF by card and app, 60&nbsp;s auto-stop and 65&nbsp;s hard limit, grid loss, CT unplug while ON, Wi-Fi off while ON (relay stays on, remote commands refused), 5&nbsp;V rail, guard trips = 0</td><td>Coil circuit disconnected</td></tr>
+<tr><td>C. Coil wired, no load</td><td>Fuses, E-stop, earth continuity, terminal torque, device markings; contactor pull-in/drop-out; mains interruption without automatic restart; 10 cycles; anti-chatter; E-stop; RCCB test button</td><td>Nothing plugged into the outlet</td></tr>
+<tr><td>D. Current calibration</td><td>Resistive load with clamp meter: guarded calibration within ±5&nbsp;%; power ≈ V × I; no-load completion; welded check with load plugged in; 30-minute soak with temperature check</td><td>2&nbsp;kW heater (≈ 9&nbsp;A)</td></tr>
+<tr><td>E. Load management</td><td>Pause and resume with a second current transformer on the house main</td><td>Only after fitting a house CT</td></tr>
+<tr><td>F. Full charge</td><td>Commissioned build, vehicle connected, supervised: current ≈ charger setting, 30&nbsp;min without faults, over-current trip, Wi-Fi off during charging, card stop</td><td>Only after A–D pass and the checklist is signed</td></tr>
+</tbody></table>
+
+<h3 id="s10-3-1">10.3.1 Recorded results</h3>
+<table class="small">
+<thead><tr><th style="width:44mm">Test</th><th>Recorded result</th><th style="width:30mm">Status</th></tr></thead>
+<tbody>
+<tr><td>A1 boot banner (fw 1.7.0)</td><td>Relay initialised LOW before the banner; real ADC sensors; relay hardware-disabled; partition check OK</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>A2 GPIO12 during boot, 60&nbsp;s</td><td>Serial: relay OFF, gpio12 = 0, guard trips 0; owner: relay LED off, no click (pin voltage not measured with a meter)</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>A3 5 EN resets, 2 USB replugs</td><td>Every boot clean, relay OFF, no click</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>A4 mains off</td><td>Voltage NO_AC (0&nbsp;V), state GRID_OFF, hardware fields as expected, voltage calibration provenance REFERENCE (840.2)</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>A4b START without grid</td><td>REQUEST_AUTHORIZATION and START rejected GRID_UNAVAILABLE; real card ignored (“grid unavailable” on the TFT); AI-origin RESUME rejected</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>A7 CT unplugged / replugged</td><td>CURRENT_SENSOR fault raised and cleared. Finding: after replugging, the noisy channel read 6–8&nbsp;A and latched a CONTACTOR_WELDED fault with mains disconnected (a false positive caused by wiring noise; cleared by command)</td><td><span class="b hw">PASS</span> with finding</td></tr>
+<tr><td>A8 noise capture</td><td>Voltage channel 13.8&nbsp;mV RMS (OK); current channel 24.3&nbsp;mV RMS, peaks 88.8&nbsp;mV — target ≤ 4&nbsp;mV not met</td><td><span class="b no">NOT MET</span></td></tr>
+<tr><td>A4c, A5, A6</td><td>Require mains on; not yet performed</td><td><span class="b pd">PENDING</span></td></tr>
+<tr><td>Relay bench R1–R7</td><td>Separate bench sketch, coil and mains disconnected: relay OFF at power-on, ON/OFF on command with click and LED, 30&nbsp;s auto-off, 5 timed cycles (ON 1.004–1.005&nbsp;s), drop-out on reset while ON; box returned to fw 1.7.0 relay-disabled build</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>Voltage calibration</td><td>5/5 readings within ±1&nbsp;% of 222&nbsp;V (VA-Protector display)</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>RFID with real cards</td><td>5/5 cards with the expected accept/deny result</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>TFT self-recovery</td><td>7/7 recovery scenarios</td><td><span class="b hw">PASS</span></td></tr>
+<tr><td>Sections B–F</td><td>Not yet performed</td><td><span class="b pd">PENDING</span></td></tr>
+</tbody></table>
+
+<h2 id="s10-4">10.4 Commissioning checklist</h2>
+<p>The build that can charge a vehicle refuses to compile until a qualified person has measured and signed all 26 items of the commissioning checklist and the build flag <code>HW_CHECKLIST_SIGNED=1</code> is given. The items cover: contactor model, coil voltage and main-pole rating (H1–H2); relay contact rating versus coil inrush (H3); relay in series with the coil only (H4); coil circuit protected and fused T&nbsp;2&nbsp;A (H5, H18); conductors ≥ 25&nbsp;A (H6); GPIO12 LOW at reset with the coil wired (H7); driver levels and 5&nbsp;V rail (H8–H9); snubber (H10); coil test, outlet dead when off, interlock drop on stale data (H11–H13); heartbeat-guard nuisance trips (H14); current calibration (H15); welded-contactor idle check (H16); full charge (H17); supply-module fuse T&nbsp;1&nbsp;A (H19); emergency stop (H20); earth continuity (H21); terminal torque (H22); RCCB Type&nbsp;A and test button (H23); MCB C25 (H24); VA-Protector settings (H25); 30-minute resistive soak (H26). All items are <span class="b pd">PENDING HARDWARE TEST</span>; the box therefore runs the relay-disabled default build.</p>
+
+<div class="why">
+<div class="t">DECISION — Owner-recorded hardware procedure with a compile-time gate</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>Expected results are written before the test, so a result cannot be “interpreted” afterwards.</li>
+<li>Physical observations (click, LED, temperature, meter readings) are recorded only by the person at the hardware.</li>
+<li>Risk increases step by step: logic → relay without coil → coil without load → resistive load → vehicle.</li>
+<li>The commissioned build is technically impossible to produce before the checklist is signed.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Testing directly with the vehicle:</b> a wiring or logic error would appear first at full current.</li>
+<li><b>Relying on unit tests alone:</b> software tests cannot prove that a contactor opens or that a terminal does not overheat.</li>
+</ul></div>
+</div></div>
+
+<!-- ===================================================== CHAPTER 11 -->
+<h1 id="ch11"><span class="num">11</span>Limitations and Future Work</h1>
+
+<h2 id="s11-1">11.1 Limitations</h2>
+<table class="small">
+<thead><tr><th style="width:46mm">Area</th><th>Limitation</th></tr></thead>
+<tbody>
+<tr><td>Current measurement</td><td>Not calibrated against a reference; idle noise on the current channel (24&nbsp;mV RMS) is far above the 4&nbsp;mV target, producing ghost readings of ≈ 2&nbsp;A and occasional peaks that can trigger the welded-contactor rule. Current, power and energy carry no accuracy figure and are labelled UNVERIFIED.</td></tr>
+<tr><td>Voltage reference</td><td>Calibrated against the VA-Protector display, not a laboratory true-RMS meter.</td></tr>
+<tr><td>Contactor</td><td>Nameplate data (rating, coil voltage) not yet recorded; switching under load not yet tested; no auxiliary contact, so the contactor state is inferred and a welded contact can only be detected from current.</td></tr>
+<tr><td>Installation data</td><td>RCCB type (AC/A), conductor cross-section, socket rating and Mode&nbsp;2 charger model not yet recorded; coil fuse, emergency stop, snubber and supply-module fuse specified but not yet verified.</td></tr>
+<tr><td>Charging control</td><td>On/off only: no Control Pilot, no current setting, no vehicle data (SoC is always user-entered).</td></tr>
+<tr><td>Load management</td><td>Logic implemented, but disabled in practice: there is no house current sensor.</td></tr>
+<tr><td>Software supervision</td><td>Not a certified protective function; over-/under-voltage and over-current reactions verified in software only.</td></tr>
+<tr><td>Persistence</td><td>Session history and events are RAM-only on the box (12 sessions, 40 events) and are lost on reboot; the backend keeps 7 days of samples.</td></tr>
+<tr><td>Features out of scope</td><td>No over-the-air update, no background push notifications, no scheduled or automatic start, no backup supply.</td></tr>
+<tr><td>Application</td><td>Not yet installed on a physical phone; Arabic coverage partial (≈ 60 English strings; supervisor screens largely English).</td></tr>
+<tr><td>Backend deployment</td><td>The evidence labels, the battery-% claim guard and the explicit RESUME refusal of the current code are not yet deployed to the live service; the live action mode is <i>simulate</i>.</td></tr>
+<tr><td>Tariff</td><td>The table valid from August&nbsp;2026 is approximate and unchecked against an official document; fixed charges and the household model are derived from one bill.</td></tr>
+<tr><td>AI</td><td>Anomaly model validated only on synthetic anomalies, runs on a replayed stream by default, inference time unmeasured; forecast trained on one foreign household; LLM answers remain advice.</td></tr>
+</tbody></table>
+
+<h2 id="s11-2">11.2 Future work, in order of priority</h2>
+<ol>
+<li><b>Reach the current-channel noise target</b> (≤ 4&nbsp;mV RMS) by re-wiring the CT lead, star ground and bias decoupling, verified with the noise-capture command; then evaluate the optional CT noise filter on the hardware.</li>
+<li><b>Calibrate the current channel</b> with a resistive load and a clamp meter (procedure D), and state the resulting current, power and energy accuracy.</li>
+<li><b>Complete the installation record and commissioning</b>: contactor, RCCB, socket and conductor data; fit and verify the coil fuse, emergency stop, snubber and supply-module fuse; run sections B and C; sign the checklist; perform the supervised first charge (section F).</li>
+<li><b>Add an auxiliary contact</b> to the contactor and read it on a spare input, replacing inferred feedback by a measured one and making welded-contact detection independent of current noise.</li>
+<li><b>Fit a second CT on the house main</b> (GPIO36) to activate load management, which is already implemented and tested.</li>
+<li><b>Deploy the current backend</b>, install the application on phones, and complete the Arabic translation.</li>
+<li><b>Collect real charging data</b> with provenance labels, validate the anomaly detector on it, retrain if necessary, and measure its inference time on the ESP32.</li>
+<li><b>Persist history</b> in flash, add signed over-the-air updates and push notifications.</li>
+<li><b>Verify the tariff</b> against official publications and further bills.</li>
+<li><b>Mode&nbsp;3 study:</b> a Control-Pilot interface for current control and vehicle state — as a separate design to be developed against IEC&nbsp;61851 with appropriate certification.</li>
+</ol>
+
+<h2 id="s11-3">11.3 Conclusion</h2>
+<p>SMARTCHARGE demonstrates a complete chain from a protected 230&nbsp;V supply to an RFID-authorized, measured and supervised charging outlet, with local and remote monitoring, Egyptian-tariff cost awareness and an advisory AI layer. Its central design property is that energy decisions are taken in one place — the ESP32 state machine behind a two-layer, latching coil interlock whose failure modes all lead to “off” — while every other component, including the AI, can only observe, explain and request. The software side is extensively verified; the hardware side is verified up to the relay driver, the voltage measurement, the RFID reader and the display, and the remaining steps towards a first supervised charge are defined, ordered and gated.</p>
+
+<!-- ===================================================== APPENDIX -->
+<h1 id="appA"><span class="num">A</span>Key Parameters</h1>
+<table class="small">
+<thead><tr><th style="width:62mm">Parameter</th><th style="width:36mm">Value</th><th>Source (firmware/backend)</th></tr></thead>
+<tbody>
+<tr><td>Nominal supply</td><td>230&nbsp;V, 50&nbsp;Hz</td><td><code>config.h</code></td></tr>
+<tr><td>Current limit (range / default)</td><td>6–25&nbsp;A / 20&nbsp;A</td><td><code>config.h</code></td></tr>
+<tr><td>Over-current trip</td><td>limit + 0.5&nbsp;A for 2&nbsp;s</td><td><code>config.h</code></td></tr>
+<tr><td>Over-voltage fault</td><td>&gt; 253&nbsp;V, 5 windows</td><td><code>config.h</code></td></tr>
+<tr><td>Under-voltage pause / resume</td><td>&lt; 195&nbsp;V 10&nbsp;s / ≥ 200&nbsp;V 30&nbsp;s</td><td><code>config.h</code>, <code>UndervoltagePolicy.h</code></td></tr>
+<tr><td>Grid present / no-AC threshold</td><td>≥ 150&nbsp;V / &lt; 100&nbsp;V</td><td><code>config.h</code></td></tr>
+<tr><td>Sampling</td><td>4&nbsp;kHz, 800 samples = 200&nbsp;ms, gap limit 10&nbsp;ms</td><td><code>config.h</code></td></tr>
+<tr><td>Plausibility (pin)</td><td>bias 1.40–1.95&nbsp;V; clip &lt; 150 / &gt; 3100&nbsp;mV; 47–53&nbsp;Hz</td><td><code>config.h</code></td></tr>
+<tr><td>Sensor fault debounce</td><td>8 windows (≈ 2&nbsp;s)</td><td><code>config.h</code></td></tr>
+<tr><td>Current cut-off (default / max / box)</td><td>0.4&nbsp;A / 3&nbsp;A / 1.0&nbsp;A; persistence 3 windows</td><td><code>config.h</code>, NVS</td></tr>
+<tr><td>No-load completion</td><td>&lt; 0.5&nbsp;A for 20&nbsp;s</td><td><code>config.h</code></td></tr>
+<tr><td>Welded contactor</td><td>&gt; max(4.0&nbsp;A, 2 × cut-off) for 5&nbsp;s, 3&nbsp;s settle</td><td><code>config.h</code></td></tr>
+<tr><td>Contactor feedback mismatch</td><td>600&nbsp;ms</td><td><code>config.h</code></td></tr>
+<tr><td>Measurement stale (energized)</td><td>2&nbsp;s</td><td><code>config.h</code></td></tr>
+<tr><td>Minimum ON / OFF time</td><td>30&nbsp;s / 30&nbsp;s (also after reset)</td><td><code>config.h</code>, <code>SwitchTiming.h</code></td></tr>
+<tr><td>Coil heartbeat / guard period</td><td>2&nbsp;s / 100&nbsp;ms; loop watchdog 5&nbsp;s</td><td><code>config.h</code></td></tr>
+<tr><td>Max ON (demonstration / commissioned)</td><td>60&nbsp;s clean, 65&nbsp;s hard / 24&nbsp;h clean, 24&nbsp;h + 2&nbsp;min hard</td><td><code>config.h</code></td></tr>
+<tr><td>Authorization</td><td>check ≈ 1.2&nbsp;s; authId single use 60&nbsp;s; AUTH_REQUIRED 90&nbsp;s; denied 4&nbsp;s</td><td><code>StartGuard.h</code>, controller</td></tr>
+<tr><td>Cards / sessions / events</td><td>10 / 12 / 40</td><td><code>config.h</code></td></tr>
+<tr><td>Local telemetry</td><td>2&nbsp;Hz WebSocket</td><td><code>config.h</code></td></tr>
+<tr><td>OFFLINE detection / buffer</td><td>15&nbsp;s / 120 × 16&nbsp;B every 15&nbsp;s</td><td><code>CommLink.h</code></td></tr>
+<tr><td>Cloud poll / command expiry / LIVE window</td><td>1.5&nbsp;s watched, 10&nbsp;s otherwise / 15&nbsp;s / 25&nbsp;s</td><td><code>core.js</code>, <code>telemetry.js</code></td></tr>
+<tr><td>Pairing code</td><td>8 digits, 10&nbsp;min, single use; 10 failures / 10&nbsp;min / IP</td><td><code>core.js</code></td></tr>
+<tr><td>Agent limits</td><td>8 turns, 75&nbsp;s, 30 runs/h, 6 history turns, 2000-character message</td><td><code>agent.js</code></td></tr>
+<tr><td>Proposal lifetime / sent-action spacing</td><td>120&nbsp;s / 10&nbsp;s</td><td><code>mission_control.js</code></td></tr>
+<tr><td>Voltage calibration factor</td><td>840.2</td><td>NVS (<code>sensorcal</code>)</td></tr>
+<tr><td>CT nominal scale</td><td>100&nbsp;A per V (SCT-013-100)</td><td><code>config.h</code></td></tr>
+</tbody></table>
+
+<h1 id="appB"><span class="num">B</span>References</h1>
+<ol class="small">
+<li>IEC 61851-1, <i>Electric vehicle conductive charging system — Part 1: General requirements</i> (charging modes, Control Pilot).</li>
+<li>IEC 60309-1/-2, <i>Plugs, socket-outlets and couplers for industrial purposes</i>.</li>
+<li>IEC 60898-1, <i>Circuit-breakers for overcurrent protection for household and similar installations</i>.</li>
+<li>IEC 61008-1, <i>Residual current operated circuit-breakers without integral overcurrent protection (RCCBs)</i>.</li>
+<li>EN 50160, <i>Voltage characteristics of electricity supplied by public electricity networks</i>.</li>
+<li>Espressif Systems, <i>ESP32 Technical Reference Manual</i> and <i>ESP32 Datasheet</i> (ADC, strapping pins, Wi-Fi/ADC2 restriction).</li>
+<li>Manufacturer datasheets: SCT-013 split-core current transformers; ZMPT101B voltage transformer; NXP MFRC522; ILI9341 display controller; BC547 NPN transistor.</li>
+<li>Hebrail, G. &amp; Berard, A. (2006). <i>Individual Household Electric Power Consumption</i> [Dataset]. UCI Machine Learning Repository. doi:10.24432/C58K54 (CC BY 4.0).</li>
+<li>Open-Meteo historical weather API (ERA5 reanalysis), hourly temperature for Cairo and Paris/Sceaux.</li>
+<li>Lee, Z. J., Li, T., Low, S. H. (2019). ACN-Data: Analysis and Applications of an Open EV Charging Dataset. ACM e-Energy ’19 (cited as the intended source of real EV sessions; not used, see Section 9.3.1).</li>
+<li>Pedregosa, F. et al. (2011). Scikit-learn: Machine Learning in Python. <i>Journal of Machine Learning Research</i>, 12, 2825–2830.</li>
+</ol>
+</body>
+</html>

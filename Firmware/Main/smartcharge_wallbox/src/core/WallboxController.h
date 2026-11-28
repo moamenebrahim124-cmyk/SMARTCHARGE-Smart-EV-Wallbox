@@ -138,6 +138,7 @@ class WallboxController {
   Reject preconditions() const;
   void toIdle();
   void openSession();
+  uint32_t startedMs_ = 0;  // v1.8.0: time of the last START (card-stop hold-off)
   void endSession(SessionStatus status, ChargingState next);
   void trip();
   void setFault(uint16_t f, bool on);

@@ -1,0 +1,440 @@
+{
+  "date": "2026-11-28",
+  "branch": "feature/fw-1.7.0-relay-coil-interlock",
+  "hardware": [
+    [
+      "Controller",
+      "ESP32-D0WD-V3 rev 3.1, 4 MB flash, CP210x USB on COM7 (MEASURED with esptool)"
+    ],
+    [
+      "Contactor",
+      "POTRIC PCH8-40/20, 230 V AC coil, AC-7a 40 A"
+    ],
+    [
+      "RCCB",
+      "Gema A60L 2P 63 A 30 mA Type AC (limitation: not Type A)"
+    ],
+    [
+      "MCB",
+      "bticino FA811C25, C25 (replaces all earlier Venus/Schneider references)"
+    ],
+    [
+      "Supply monitor",
+      "VA-Protector"
+    ],
+    [
+      "Coil circuit",
+      "relay COM -> VA-Protector OUT L; relay NO -> A1; A2 -> VA-Protector OUT N"
+    ],
+    [
+      "Main poles",
+      "contactor 1 = L, 3 = N; outputs 2/4 empty (no load)"
+    ],
+    [
+      "Relay driver",
+      "GPIO12 -> 1 k -> BC547, 10 k base pull-down; relay module 5 V"
+    ],
+    [
+      "Sensors",
+      "SCT-013-100 '100A/1V' on GPIO34; ZMPT101B on GPIO35 (factor 840.2)"
+    ],
+    [
+      "Other",
+      "MFRC522 RFID (SPI), 2.8\" ILI9341 TFT (8-bit parallel)"
+    ],
+    [
+      "Not fitted",
+      "coil snubber (RC / varistor), 2 A coil fuse, emergency stop"
+    ]
+  ],
+  "continuity": [
+    {
+      "pair": "A2 - 3",
+      "expected": "continuity (both on VA-Protector OUT N)",
+      "result": "0 ohm (owner)"
+    },
+    {
+      "pair": "A1 - A2",
+      "expected": "coil resistance (230 V coil: hundreds of ohms)",
+      "result": "1.92 on the 2 k range = ~1.92 kohm (owner)"
+    },
+    {
+      "pair": "1 - 3",
+      "expected": "open (no L-N short through the poles)",
+      "result": "open (owner)"
+    },
+    {
+      "pair": "COM - 1",
+      "expected": "continuity (both on VA-Protector OUT L)",
+      "result": "0 ohm (owner)"
+    }
+  ],
+  "changes": [
+    [
+      "Version and name: SMARTCHARGE v1.8.0",
+      "FW_VERSION 1.8.0, FW_PRODUCT 'SMARTCHARGE v1.8.0' on the boot banner, TFT header and telemetry (device.product)",
+      "Separate, identifiable build; the 1.7.1 release is kept as baseline"
+    ],
+    [
+      "No-load contactor test profile",
+      "Relay-live profile DEMO_MODE=1 + RELAY_HW_DISABLED=0 with the existing compile-time interlocks (real sensors, real MFRC522, no simulation hooks). User-visible text says NO-LOAD TEST, never DEMO or charging",
+      "Contactor coil switching only; outputs 2/4 empty"
+    ],
+    [
+      "No charging claim",
+      "TFT keeps the normal product screen (owner's request: no 'no load' / 'not a charger' text): 'Ready', 'CONTACTOR ON/OFF', 'Tap the same card to stop', no kWh / EGP. App: NO-LOAD CONTACTOR TEST banner when device.demo is true. Serial event texts in this build say 'Contactor coil OFF' instead of charging wording.",
+      "Owner rule: never claim charging capability"
+    ],
+    [
+      "Relay OFF at boot",
+      "Unchanged: relay.begin() is the first statement of setup(), GPIO12 latched LOW before pinMode OUTPUT; the boot banner now prints the reset reason and when GPIO12 was driven LOW",
+      "Evidence for the boot / reset / watchdog / failure tests"
+    ],
+    [
+      "Sensor fault -> relay OFF <= 2 s",
+      "Relay-live builds: SENSOR_FAULT after 5 invalid windows (was 8); measurement-stale trip at 1.5 s (was 2 s). Budget 5 x 300 ms + 100 ms = 1.6 s (host test)",
+      "8 windows could reach ~2 s plus loop latency, i.e. over the 2 s requirement"
+    ],
+    [
+      "OFF-only self-tests (serial only)",
+      "selftest sensorfault (forces the CT channel FLAT through the real validity -> debounce -> fault path and prints the measured latency); selftest hang (loop stops, the esp_timer guard must drop GPIO12, then WDT reset); selftest panic (abort -> reset)",
+      "Lets the owner time the fault trip and the watchdog path with the enclosure closed; none of them can turn the coil ON"
+    ],
+    [
+      "guardTrips reported",
+      "hw.guardTrips in telemetry (also in the 10 s [stat] serial line)",
+      "Required result: guardTrips = 0 in normal operation"
+    ],
+    [
+      "Statistical CT noise gate with hysteresis",
+      "Boot capture of 20 idle windows: mean, sample sigma and max of the raw window RMS. Floor F = max(cut-off, mean + k sigma, max idle), k = 4; closes below F, opens above F(1+h), h = 0.20; both configurable (serial cal gate <k> <hyst>, NVS). Raw window RMS kept (sensors.detail.current.rawA)",
+      "Replaces the fixed 1.5 x factor; the hysteresis band lies above the noise, so noise cannot hold the gate open"
+    ],
+    [
+      "Below Noise Floor",
+      "CT_NOISE_FILTER=1 in the no-load build: values under the gate are BELOW_NOISE_FLOOR (0 A / 0 W internally, telemetry currentA null, TFT 'I<floor' / 'Current: Below Noise Floor')",
+      "Never a bare 0.00 A and no energy from noise; validity faults, saturation (clipping) and overcurrent are decided outside the gate"
+    ],
+    [
+      "MCB naming",
+      "Code comment and integration report now name the bticino FA811C25 C25 (was Schneider)",
+      "Owner's hardware list"
+    ],
+    [
+      "Mains presence (1.7.1)",
+      "Unchanged; host suite test_mains_presence passes",
+      "Keep the 'No AC' logic intact"
+    ],
+    [
+      "RFID self-check bug (found on hardware)",
+      "Since 1.7.4 the antenna is switched off before the self-check, which required it on, so every init failed (VersionReg 0x18 clone). The antenna-driver check now runs in initChip() before AntennaOff; health checks verify only the SPI register read-back. `rfid diag` (read-only) moved above the simulation-command gate.",
+      "1st flash: reader reported as not detected although SPI worked"
+    ],
+    [
+      "Card tap starts (found on hardware)",
+      "No-load build: an accepted card calls startCharging() (preconditions, 30 s minimum OFF time, single-use grant, coil interlock); the granted card tapped again in READY retries START",
+      "Firmware only authorized on a tap; START came from the app - not the owner's spec 'tap -> relay ON'"
+    ],
+    [
+      "No-current session end disabled (found on hardware)",
+      "No-load build only: the 'I < 0.5 A for 20 s -> session complete' rule is skipped (outputs empty, so it always fired); the card stop, 60 s auto-stop and 65 s coil limit remain",
+      "Contactor released by itself 20 s after start"
+    ],
+    [
+      "Card-stop hold-off 3 s (found on hardware)",
+      "A stop tap within 3 s of START is ignored (kCardStopHoldoffMs)",
+      "One physical tap was read twice: coil ON and OFF in the same millisecond (owner heard a very short click)"
+    ]
+  ],
+  "baseline": "Baseline: firmware 1.7.1 (relay-OFF build) is preserved as git tag fw-v1.7.1 (commit a8558ed) and as binaries in firmware/releases/v1.7.1 with SHA256SUMS; the app image hash 3049f1aa... matches the 1.7.1 flash record. Restore: esptool write-flash 0x10000 smartcharge_wallbox.ino.bin (keeps NVS). v1.8.0 is built into its own folder.",
+  "board": [
+    [
+      "Chip",
+      "ESP32-D0WD-V3 revision v3.1, dual core 240 MHz, 40 MHz crystal",
+      "esptool chip-id, COM7"
+    ],
+    [
+      "Flash",
+      "4 MB, manufacturer 0x5e, device 0x4016; flash voltage set by strapping pin: 3.3 V",
+      "esptool flash-id"
+    ],
+    [
+      "GPIO12 strapping eFuses",
+      "XPD_SDIO_FORCE = 0, XPD_SDIO_REG = 0: GPIO12 is sampled at reset; HIGH would select 1.8 V flash and the chip would not boot",
+      "espefuse summary"
+    ],
+    [
+      "Consequence",
+      "GPIO12 must be LOW at every reset; held by the 10 k base pull-down and the chip's reset state (input). The firmware drives it LOW first in setup().",
+      "code + eFuse"
+    ],
+    [
+      "Optional fix (not done)",
+      "espefuse set-flash-voltage 3.3V makes the strap irrelevant; irreversible, owner's decision",
+      "-"
+    ]
+  ],
+  "software_tests": [
+    [
+      "Firmware host suites (g++, no ESP32): 17 suites incl. new test_noise_gate (35 checks) and test_build_profiles (32 checks)",
+      "ALL PASSED (final run after the last firmware change)"
+    ],
+    [
+      "test_noise_gate",
+      "idle 1.48 A noise: 0 of 2000 windows open the gate, 0 Wh; hysteresis open/close; noise closes the gate after a real current; 6 A within 2 %, 32 A within 1 %; fault budget 5 x 300 + 100 = 1600 ms; stale trip 1500 ms"
+    ],
+    [
+      "test_ct_scaling",
+      "14/14 - 100 A/V applied exactly once, real windows replayed"
+    ],
+    [
+      "test_mains_presence",
+      "105/105 - 1.7.1 'No AC' logic unchanged"
+    ],
+    [
+      "Firmware compile (arduino-cli, esp32 core 3.3.12, min_spiffs, -DDEMO_MODE=1 -DRELAY_HW_DISABLED=0)",
+      "OK, 1 399 779 bytes (71 %)"
+    ],
+    [
+      "Backend (node --test, cloud/)",
+      "113/113 pass"
+    ],
+    [
+      "Flutter (flutter test) + analyze of the changed files",
+      "372 pass, 3 skipped (pre-existing), 0 analyzer issues; new codec test for the no-load flag. Run before the final firmware fixes (Dart code unchanged since). No APK built."
+    ]
+  ],
+  "flash": [
+    [
+      "Tool",
+      "esptool 5.3.1 write-flash 0x10000 (app partition only; NVS with cards / calibration kept), COM7, 921600 baud"
+    ],
+    [
+      "1st (20:49)",
+      "sha256 7c0d1499...5420 - RFID self-check bug"
+    ],
+    [
+      "2nd (20:55)",
+      "sha256 6b4a2d63...dd7d - RFID fix, normal TFT text"
+    ],
+    [
+      "3rd (21:11)",
+      "sha256 30c10d93...20e8 - card tap starts"
+    ],
+    [
+      "4th (21:18)",
+      "sha256 f052e4ab...ff66 - no-current stop disabled"
+    ],
+    [
+      "5th (21:32) = final",
+      "sha256 0a8fe474d99555a0149f20f6601d6b09226d32224b2a96fff6018713cf86a8cd - 3 s card-stop hold-off; 'Hash of data verified'"
+    ],
+    [
+      "Printed before every flash",
+      "version + build type, board, COM port, relay switching ENABLED, no EV charging claim"
+    ]
+  ],
+  "noload": [
+    {
+      "n": "1",
+      "step": "Continuity, mains OFF",
+      "expected": "A2-3 / COM-1 continuity, A1-A2 coil, 1-3 open",
+      "result": "0 ohm / 0 ohm / ~1.92 kohm / open - PASS",
+      "source": "owner"
+    },
+    {
+      "n": "2",
+      "step": "Boot, mains OFF",
+      "expected": "GPIO12 LOW first; TFT header, No AC; relay LED off",
+      "result": "GPIO12 LOW at 80 ms; header + 'No AC' shown; relay LED off - PASS",
+      "source": "serial + owner"
+    },
+    {
+      "n": "3",
+      "step": "Mains ON",
+      "expected": "no click, LED off, scan screen",
+      "result": "no click, LED off, 'scan RFID'; 226.4-226.8 V, 49.98-50.04 Hz - PASS",
+      "source": "owner + serial"
+    },
+    {
+      "n": "4",
+      "step": "EN reset x2 with mains ON",
+      "expected": "no click",
+      "result": "no click, LED off; GPIO12 LOW at 80/81 ms - PASS",
+      "source": "owner + serial"
+    },
+    {
+      "n": "5",
+      "step": "5 V at relay module, relay OFF",
+      "expected": ">= 4.75 V",
+      "result": "4.9 V - PASS",
+      "source": "owner"
+    },
+    {
+      "n": "6",
+      "step": "Card tap -> contactor ON",
+      "expected": "one click, LED on, CONTACTOR ON",
+      "result": "1st try: no START (firmware design, fixed). Retry: click, LED on, CONTACTOR ON; COIL ON 1.2 s after the tap - PASS",
+      "source": "owner + serial"
+    },
+    {
+      "n": "7",
+      "step": "5 V with relay ON",
+      "expected": ">= 4.75 V",
+      "result": "4.8 V during the ON period - PASS (the 1st-try 4.8 V was with the relay OFF and is not counted)",
+      "source": "owner + serial"
+    },
+    {
+      "n": "8",
+      "step": "Tap same card -> OFF",
+      "expected": "release click, LED off",
+      "result": "stayed ON 14.8 s, released on the 2nd tap, LED off - PASS",
+      "source": "owner + serial"
+    },
+    {
+      "n": "9",
+      "step": "Sensor fault -> coil OFF <= 2 s",
+      "expected": "<= 2000 ms",
+      "result": "250 ms (selftest sensorfault, invalid-while-energized rule) - PASS; owner observation not reported",
+      "source": "serial"
+    },
+    {
+      "n": "10",
+      "step": "guardTrips in normal operation",
+      "expected": "0",
+      "result": "0 in every status line before step 11 - PASS",
+      "source": "serial"
+    },
+    {
+      "n": "11",
+      "step": "Loop hang (watchdog)",
+      "expected": "guard drop ~2 s, WDT reset, no click on reboot",
+      "result": "two clicks; guard drop after 2039 ms; task-WDT reset, GPIO12 LOW at 80 ms. Open: owner saw the green relay-status LED 'steady'; with mains OFF it was off and the firmware held GPIO12 LOW; mains-ON idle check skipped",
+      "source": "owner + serial"
+    },
+    {
+      "n": "12",
+      "step": "Firmware failure (abort)",
+      "expected": "reset, coil drops",
+      "result": null,
+      "source": "not run (skipped)"
+    }
+  ],
+  "ct_summary": "Measured earlier on 2026-11-28 (fw 1.7.3 relay-OFF, raw ADC windows over serial / Wi-Fi, host recompute with numpy). In every case the firmware Irms equals the independent host recomputation within 1.5 %, and amps = pin mV RMS x 0.1, so the '9 A' is real noise at GPIO34, not a scaling bug. The noise is broadband (0.5 % of the power in 45-55 Hz); a real 9 A load would put ~100 % at 50 Hz.",
+  "ct_cases": [
+    [
+      "Baseline: USB connected, sensor GND via the relay 5 V supply",
+      "90.8 mV",
+      "9.08 A"
+    ],
+    [
+      "Laptop on battery (USB still connected)",
+      "88.3 mV",
+      "8.84 A"
+    ],
+    [
+      "SCT jack unplugged (pin floats, bias lost)",
+      "186 mV, 50 Hz hum",
+      "invalid MIDPOINT_OUT (correctly not a value)"
+    ],
+    [
+      "ESP32 on VIN, USB removed, read over Wi-Fi",
+      "30.2 mV",
+      "3.02 A"
+    ],
+    [
+      "Sensor GND wired directly to an ESP32 GND pin",
+      "15.4 mV",
+      "1.54 A"
+    ],
+    [
+      "Star: sensor + relay GND on the same ESP32 GND pin",
+      "13.9 mV",
+      "1.39 A"
+    ],
+    [
+      "+ RC 1 k / 100 nF at GPIO34, bias decoupled",
+      "14.8 mV",
+      "1.48 A (no change)"
+    ],
+    [
+      "Same, TFT disabled (build flag)",
+      "9.9 mV",
+      "0.99 A"
+    ],
+    [
+      "Same, TFT and RFID disabled",
+      "2.44 mV",
+      "0.24 A (meets the 4 mV target)"
+    ]
+  ],
+  "ct_v180": [
+    [
+      "Boot capture 21:11 (USB connected, mains off)",
+      "noise floor 0.55 A, gate floor 2.11 A"
+    ],
+    [
+      "Boot capture 21:18 (USB connected, mains on)",
+      "noise floor 0.98 A, gate floor 3.40 A"
+    ],
+    [
+      "Boot capture 21:32 (USB connected, mains on)",
+      "noise floor 0.53 A, gate floor 2.03 A"
+    ],
+    [
+      "Displayed current at idle (all captures)",
+      "BELOW NOISE FLOOR - never a bare 0.00 A; 0 W, 0 Wh"
+    ],
+    [
+      "Not done in this work",
+      "the four requested comparison captures with v1.8.0 (SCT plugged, GPIO34 tied to the bias midpoint, laptop on battery, VIN without USB): owner physical steps, skipped. The fw 1.7.3 captures of the same day cover SCT plugged / jack out / battery / VIN; the bias-midpoint tie was never done."
+    ]
+  ],
+  "calibration": [
+    [
+      "Sensor ratio",
+      "SCT-013-100 labelled '100A/1V' (owner): voltage-output variant with internal burden, nominal 100 A per V. Not treated as proven: no reference load has been measured."
+    ],
+    [
+      "Burden resistor",
+      "Internal to the sensor (no external burden in the owner's wiring). Physical confirmation (DC resistance tip-sleeve of the unplugged jack) is PENDING."
+    ],
+    [
+      "ADC configuration",
+      "ADC1, 12 bit, 11 dB attenuation on GPIO34, analogReadMilliVolts with eFuse Vref calibration."
+    ],
+    [
+      "Voltage conversion",
+      "read(): mV / 1000 x factor - mV to V once, x A/V once; the bias is removed per window by PowerCalculator (mean subtraction)."
+    ],
+    [
+      "Calibration constant",
+      "NVS sensorcal/i1 absent -> nominal 100 A/V (device reports NOMINAL)."
+    ],
+    [
+      "Scaling applied once",
+      "Host test test_ct_scaling (14/14): 90 mV -> 9.00 A, 1 V -> 100 A, DC -> 0 A; 5 real windows replayed equal the firmware Irms."
+    ]
+  ],
+  "calibration_status": "UNVERIFIED. The scaling path is proven correct in software; the absolute factor (100 A/V) is nominal and needs a reference load and a clamp meter (cal i1 ref), which a no-load setup cannot provide. Current readings stay labelled uncalibrated.",
+  "gate_method": "From the boot capture (20 idle windows; the coil is OFF for at least 30 s after any reset) the firmware stores the mean (mu), the sample standard deviation (sigma, n-1) and the maximum of the per-window raw RMS. Floor F = max(cut-off, mu + k sigma, max idle), k = 4: for roughly normal window-to-window scatter an idle window exceeds mu + 4 sigma with probability ~3e-5; the max-idle term covers non-normal tails seen during the capture. The gate closes below F and opens only above F(1 + h), h = 0.20, so the hysteresis band lies above the noise. Host test with the measured production-build noise (1.48 A RMS): the gate never opened in 2000 synthetic windows and 0 Wh accumulated; a real 6 A passed within 2 %, 32 A within 1 %. This does not fix the noise: a real current below F (about 1.6 A at today's noise) is not seen.",
+  "ct_root_cause": "Supported by the 2026-11-28 measurements: the ~9 A was real broadband pin noise, not a scaling bug (firmware = host recompute within 1.5 %). Measured contributors: the USB connection (90.8 -> 30.2 mV), the sensor ground returning through the relay 5 V supply (-> 13.9 mV with a star ground), TFT bus activity (~5 mV) and MFRC522 SPI polling (~7.5 mV); without TFT and RFID the floor is 2.44 mV. The effect of the 1.7.4/1.8.0 quiet bus on that floor has not been measured with a raw capture over Wi-Fi on VIN, so no claim is made about it.",
+  "backend": "start_demo.bat starts cloud/scripts/demo_server.mjs on the laptop (port 8787), prints the laptop's LAN IP and the address for the app, and reports 'AI: OFFLINE' when there is no GEMINI_API_KEY or no internet (the app then uses its Offline AI). The smoke start on 2026-11-28 printed the Wi-Fi IP and 'AI: OFFLINE - no GEMINI_API_KEY'. No APK was built.",
+  "limitations": [
+    "Not an EV charger: no control pilot (IEC 61851), no outlet, outputs 2/4 disconnected.",
+    "The RCCB is Type AC (no smooth-DC fault detection); an EV installation needs Type A plus RDC-DD, or Type B.",
+    "No coil snubber, no 2 A coil fuse and no emergency stop are fitted.",
+    "No contactor auxiliary contact: the contactor state is inferred from the coil output, not measured.",
+    "CT current is uncalibrated (nominal 100 A/V); idle noise with TFT and RFID active is ~14.8 mV (~1.5 A), above the 4 mV target.",
+    "Software overcurrent and fault handling are supervision, not certified protection; the MCB and RCCB remain the protection.",
+    "The no-load build auto-stops after 60 s (hard coil limit 65 s); START is refused for 30 s after any reset (minimum OFF time)."
+  ],
+  "pending": [
+    "Mains-ON idle check of the green relay-status LED after the watchdog test (owner skipped).",
+    "Step 12: selftest panic (firmware failure -> reset, coil drop) - not run.",
+    "Owner observation (click / LED) for the sensor-fault trip of step 9.",
+    "CT raw captures with v1.8.0 over Wi-Fi on VIN (quiet bus effect), and GPIO34 tied to the bias midpoint.",
+    "CT absolute calibration with a reference load (cal i1 ref) - impossible without a load.",
+    "SCT-013-100 burden confirmation (tip-sleeve resistance of the unplugged jack)."
+  ]
+}

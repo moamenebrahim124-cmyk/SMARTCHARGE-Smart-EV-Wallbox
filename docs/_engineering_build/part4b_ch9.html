@@ -1,0 +1,292 @@
+
+<h2 id="s9-5">9.5 The Digital Twin</h2>
+<div class="term"><p><span class="w">Digital twin</span> — <span class="lbl">Plain words</span>a computer model of a real system that can be asked “what would happen if…?” without touching the real system.</p>
+<p><span class="lbl">Analogy</span>a flight simulator: pilots rehearse a landing in the simulator first; the real aircraft is only flown when the plan makes sense.</p>
+<p><span class="lbl">Technical</span>in SMARTCHARGE the twin is a deterministic model of a charging session on this particular wallbox (switch-only control, its current limit, the household tariff, optionally the measured house load), fed with live measurements when they are fresh and with user inputs otherwise. Its results are always labelled SIMULATED.</p></div>
+
+<h3 id="s9-5-1">9.5.1 How the twin is built</h3>
+<p>The twin exists in three coordinated forms:</p>
+<ol>
+<li><b>Backend engine</b> (<code>cloud/lib/twin.js</code>): used by missions, the planner and the agent tools. It is the authoritative engine for anything stored on the server.</li>
+<li><b>App engine</b> (<code>twin_engine.dart</code>): a line-by-line port with the same operation order and rounding. Both engines must reproduce the same shared golden test vectors (<code>twin_vectors.json</code>), so the app’s offline What-If Lab and the backend agree “to the last digit”. The What-If Lab adds a one-at-a-time sensitivity analysis: each input is varied in turn to show which assumption drives the result.</li>
+<li><b>Live run on the virtual wallbox</b> (<code>twin_run.dart</code>): plays a plan on the app’s Simulator — virtual RFID authorization, virtual contactor, live V/A/kW, energy and cost, SoC rising from the user-entered start — with time acceleration (1×, 10×, 60×, 600×) and event injection (grid sag, outage, over-current creep, sensor disconnection, welded contactor). It only has a reference to the virtual wallbox and cannot reach the real one.</li>
+</ol>
+
+<h3 id="s9-5-2">9.5.2 Model, equations and parameters</h3>
+<ul>
+<li>Time from the start to the deadline (or to a 48&nbsp;h horizon) is divided into slots of Δ = 5&nbsp;min. Each slot has its local minute of day and, if a tariff is configured, its price.</li>
+<li>The vehicle draws a constant power <i>P</i> while charging. A slot used for charging can deliver at most <i>E</i><sub>slot</sub> = <i>P</i> · Δ.</li>
+<li>The strategy defines the eligible slots and their order (NOW: chronological; WINDOW: only slots inside the window; CHEAPEST: by price, ties earliest). Slots are filled in that order until the target <i>E</i><sub>target</sub> (Equation 9.4) is reached; completion is the end of the energy delivered in the last used slot.</li>
+<li><b>Constraints.</b> With a valid voltage <i>V</i>, the vehicle current <i>I</i> = <i>P</i>/<i>V</i> is compared with the wallbox current limit: if it exceeds the limit the plan is flagged “the ESP32 would trip (OVERCURRENT)” and is not feasible. With real house-current data, the headroom (house limit − house load) is checked; without it, house load is explicitly “not modelled”.</li>
+<li><b>Uncertainty band.</b> The simulation is repeated with <i>P</i>·(1 + <i>u</i>) and <i>P</i>·(1 − <i>u</i>) to give the earliest and latest completion; <i>u</i> = 5&nbsp;% for a calibrated live measurement, 20&nbsp;% for an uncalibrated measurement or a user-entered power, 25&nbsp;% for an average from history.</li>
+<li><b>Cost</b> = Σ (energy in slot × price of slot), only when every used slot has a price; otherwise “cost not estimated”.</li>
+</ul>
+<p><b>Where the twin’s inputs come from.</b> Power: the live measured power if telemetry is LIVE, the state is CHARGING and <i>P</i> &gt; 100&nbsp;W (basis MEASURED_REAL / MEASURED_UNVERIFIED / MEASURED_SIMULATED); otherwise the average charging power of recorded history; otherwise the power entered by the user; otherwise the twin refuses (“NO_POWER_ESTIMATE”) and the planner asks the user. Voltage: only if LIVE. Current limit: from the device configuration. SoC and capacity: user or profile only.</p>
+<p><b>Worked example</b> (computed by <code>twin.js</code>): 40&nbsp;kWh battery from 20&nbsp;% to 80&nbsp;% with 90&nbsp;% efficiency → <i>E</i><sub>target</sub> = 40 × 60/100/0.9 = 26.67&nbsp;kWh at the wall. User-entered power 3.68&nbsp;kW (16&nbsp;A × 230&nbsp;V, uncertainty 20&nbsp;%), start 22:00, departure 07:00. Result: strategy NOW feasible, 434.8 charging minutes, completion <b>05:14</b>; earliest completion 04:02 (at +20&nbsp;% power); at −20&nbsp;% power the target is <b>not</b> reached by 07:00, so the result reports “worst case not feasible” and the app shows this risk. No tariff configured → “cost not estimated”; house load → “not modelled (no real house CT data)”.</p>
+<p><i>Illustration of the strategy comparison</i> (hypothetical time-of-use tariff, used only to show the mechanism, because Egyptian residential tariffs are not time-dependent): 10&nbsp;kWh before 07:00 with 2.00/kWh until midnight and 1.00/kWh from 00:00 to 06:00 gives NOW 22:00–00:43 for 17.36, WINDOW and CHEAPEST 00:00–02:43 for 10.00; the comparison recommends WINDOW with the stated objective “lowest estimated energy cost among plans that meet the target before the deadline”. With the real Egyptian tariff the planner states instead that “starting later or charging at night does not reduce the price”.</p>
+
+<h3 id="s9-5-3">9.5.3 How the twin stays in step with the real box</h3>
+<p>The twin is not a continuously running replica; it is <b>re-anchored to the real box at every use and every device sync</b>. Each simulation starts from the latest assessed telemetry (power, voltage, limit, freshness, provenance). Approved plans become <i>missions</i> whose progress is evaluated on every device sync: delivered energy is accumulated from the real session energy reported by the box; a mission becomes COMPLETED when the target is reached, FAILED when the deadline passes, NEEDS_INTERVENTION on stale telemetry (&gt; 120&nbsp;s), an active fault or grid loss, and is flagged “at risk” when the remaining energy at the current power no longer fits before the deadline. Progress notes state when the data is simulated.</p>
+
+<div class="why">
+<div class="t">DECISION — The AI uses a deterministic Digital Twin for every number</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>Language models are unreliable at arithmetic and date handling; a simulation is exact and reproducible.</li>
+<li>The twin’s assumptions are listed with every result, so the user sees why a plan looks as it does.</li>
+<li>The same engine is tested with shared vectors in JavaScript and Dart, and the planner rejects AI text whose numbers are not in the twin’s output.</li>
+<li>Planning never touches the real box.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Let the LLM compute:</b> plausible but unverifiable numbers (hallucinated completion times or costs).</li>
+<li><b>Physics-detailed battery model (taper, temperature):</b> requires vehicle data the box cannot read; a constant-power model with an explicit uncertainty band is honest about what is known. (An optional end-of-charge taper exists only in the app’s simulation and is labelled approximate.)</li>
+</ul></div>
+</div></div>
+
+<h2 id="s9-6">9.6 Backend integration</h2>
+<div class="term"><p><span class="w">Backend, API, endpoint, HTTP, JSON</span> — <span class="lbl">Plain words</span>the <i>backend</i> is a program running on a server on the Internet. An <i>API</i> (application programming interface) is its menu: a list of requests it understands. Each item on the menu is an <i>endpoint</i>, identified by a method (GET = read, POST = submit) and a path such as <code>/api/app/agent</code>. Requests and answers travel over <i>HTTPS</i> (encrypted web traffic) as <i>JSON</i> text, a simple format of named values.</p>
+<p><span class="lbl">Analogy</span>a restaurant: the app is the guest, the API is the menu, the backend is the kitchen, the database is the pantry, and the waiter (HTTPS) carries orders and dishes. The guest never enters the kitchen.</p>
+<p><span class="lbl">Technical</span>every app endpoint requires the header <code>Authorization: Bearer &lt;app token&gt;</code>; the backend hashes the token, finds the one device it is bound to, and every handler then works only on that device. No endpoint accepts a device ID from the caller or from the AI.</p></div>
+
+<h3 id="s9-6-1">9.6.1 Framework and structure</h3>
+<p>The backend uses plain Node.js modules without a web framework: a web-standard <code>fetch(Request) → Response</code> handler (the interface used by Neon Functions), a 70-line router, and the official client libraries for the database (<code>@neondatabase/serverless</code>), Gemini (<code>@google/genai</code>) and Anthropic (<code>@anthropic-ai/sdk</code>).</p>
+<pre>cloud/
+├─ index.mjs                 entry: wires core API, Mission Control and the agent runner
+├─ lib/
+│  ├─ router.js              method + path → handler; body-size and JSON checks
+│  ├─ core.js                relay: device register/sync, pairing, app tokens, command queue
+│  ├─ neonhttp.js            Postgres access over HTTP
+│  ├─ telemetry.js           freshness and provenance assessment of a telemetry frame
+│  ├─ mission_control.js     profiles, missions, simulate, diagnosis, proposals, audit, history
+│  ├─ missions.js            mission specs, resolution against clock/profile/live data, monitoring
+│  ├─ twin.js                Digital Twin (deterministic slot simulation)
+│  ├─ planner.js / planner_service.js   goal extraction, grounding checks, scenarios, approval
+│  ├─ assistant.js           strict intent extraction for the app assistant
+│  ├─ diagnosis.js           rule-based fault findings
+│  ├─ forecast.js / forecast_model.js   month-end forecast (model file generated from Python)
+│  ├─ tariff.js              Egyptian tariff and bill
+│  └─ agent/
+│     ├─ agent.js            agent loop, system prompt, limits, audit
+│     ├─ tools.js            13 tools with kinds and JSON schemas
+│     ├─ schema.js           JSON-schema validator for model arguments
+│     ├─ evidence.js         evidence labels and battery-% claim guard
+│     ├─ gemini.js / anthropic.js   model adapters
+├─ schema.sql, migrations/   database tables
+├─ test/                     112 automated tests (mock database and mock model)
+└─ .env.example              names of the server-side secrets (placeholders only)</pre>
+<figure>
+<svg viewBox="0 0 760 175" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="9.6">
+<defs><marker id="bi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<g stroke-width="1.4" fill="#fff">
+<rect x="6" y="64" width="98" height="46" rx="5" stroke="#d68910"/><rect x="124" y="64" width="98" height="46" rx="5" stroke="#7d3c98"/>
+<rect x="244" y="12" width="150" height="40" rx="5" stroke="#7d3c98"/><rect x="244" y="64" width="150" height="46" rx="5" stroke="#7d3c98"/><rect x="244" y="122" width="150" height="40" rx="5" stroke="#7d3c98"/>
+<rect x="420" y="64" width="150" height="46" rx="5" stroke="#2e86c1"/><rect x="420" y="122" width="150" height="40" rx="5" stroke="#1e8449"/><rect x="420" y="12" width="150" height="40" rx="5" stroke="#7d3c98"/>
+<rect x="596" y="64" width="158" height="46" rx="5" stroke="#2e86c1"/><rect x="596" y="122" width="158" height="40" rx="5" stroke="#1f5f8b"/>
+</g>
+<g text-anchor="middle">
+<text x="55" y="84" font-weight="700">App</text><text x="55" y="98">Bearer token</text>
+<text x="173" y="84" font-weight="700">router.js</text><text x="173" y="98">authApp → device</text>
+<text x="319" y="30" font-weight="700">core.js</text><text x="319" y="44">relay, commands</text>
+<text x="319" y="84" font-weight="700">mission_control.js</text><text x="319" y="98">handlers (per device)</text>
+<text x="319" y="140" font-weight="700">planner / assistant</text><text x="319" y="154">LLM extraction only</text>
+<text x="495" y="84" font-weight="700">agent.js + tools.js</text><text x="495" y="98">loop, validation, audit</text>
+<text x="495" y="140" font-weight="700">twin.js · diagnosis.js</text><text x="495" y="154">deterministic</text>
+<text x="495" y="30" font-weight="700">telemetry.js</text><text x="495" y="44">freshness · provenance</text>
+<text x="675" y="84" font-weight="700">gemini.js adapter</text><text x="675" y="98">→ Gemini API (key on server)</text>
+<text x="675" y="140" font-weight="700">Neon Postgres</text><text x="675" y="154">11 tables</text>
+</g>
+<g stroke="#333" stroke-width="1.2" marker-end="url(#bi)"><line x1="104" y1="87" x2="122" y2="87"/><line x1="222" y1="80" x2="242" y2="40"/><line x1="222" y1="87" x2="242" y2="87"/><line x1="222" y1="94" x2="242" y2="136"/><line x1="394" y1="87" x2="418" y2="87"/><line x1="570" y1="87" x2="594" y2="87"/><line x1="495" y1="110" x2="495" y2="120"/><line x1="394" y1="142" x2="418" y2="142"/><line x1="394" y1="74" x2="420" y2="44"/><line x1="570" y1="142" x2="594" y2="142"/></g>
+</svg>
+<figcaption>Figure 9.2 — How the agent and the twin are wired into the backend. Device synchronisation (core.js) also calls Mission Control to store history and update missions.</figcaption>
+</figure>
+
+<h3 id="s9-6-2">9.6.2 AI- and twin-related endpoints</h3>
+<table class="small">
+<thead><tr><th style="width:52mm">Method and path</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>POST /api/app/agent</code></td><td>Chat with the Mission-Control agent (Section 9.7)</td></tr>
+<tr><td><code>GET /api/app/mc/overview</code></td><td>Telemetry assessment, profile, active missions, pending proposals, action mode, AI availability</td></tr>
+<tr><td><code>GET</code>/<code>POST /api/app/profile</code></td><td>Read/save the user-entered vehicle, tariff, window and time zone (validated)</td></tr>
+<tr><td><code>GET</code>/<code>POST /api/app/missions</code>, <code>POST /api/app/missions/transition</code></td><td>List/create missions; approve, pause, resume or cancel (allowed transitions only)</td></tr>
+<tr><td><code>POST /api/app/simulate</code></td><td>Digital-Twin comparison of strategies for a mission specification</td></tr>
+<tr><td><code>POST /api/app/planner</code>, <code>POST /api/app/planner/approve</code></td><td>Goal-based planner; approval recomputes and creates a monitored mission</td></tr>
+<tr><td><code>POST /api/app/assistant</code></td><td>Strict intent extraction for the app assistant (the app computes and simulates)</td></tr>
+<tr><td><code>GET /api/app/diagnosis</code></td><td>Rule-based fault findings</td></tr>
+<tr><td><code>GET /api/app/actions</code>, <code>POST /api/app/actions/decide</code></td><td>Pending STOP/PAUSE proposals; user approve/reject</td></tr>
+<tr><td><code>GET /api/app/audit</code></td><td>Audit log of agent and user actions</td></tr>
+<tr><td><code>POST /api/app/forecast</code>, <code>POST /api/app/bill</code></td><td>Month-end forecast; bill for a month and kWh (pure computations)</td></tr>
+</tbody></table>
+<p><b>Examples</b> (bodies abridged; numbers in the forecast and bill examples are real outputs of the code):</p>
+<pre>POST /api/app/bill        {"month": "2026-11", "kwh": 300}
+200 {"ok": true, "bill": {"month": "2026-11", "kwh": 300, "energyEgp": 373, "fixedEgp": 35.6,
+     "totalEgp": 408.6, "table": "CURRENT_APPROX", "labels": ["≈ Approx."]}}
+
+POST /api/app/forecast    {"year": 2026, "month": 11, "source": "MANUAL",
+                           "dailyKwh": [9.8,10.4,11.2,12.6,12.1,9.5,10.0,10.7,11.9,12.3]}
+200 {"ok": true, "forecast": {"mtd_kwh": 110.5, "days_elapsed": 10, "days_in_month": 30,
+     "predicted_kwh": 333.49, "low_kwh": 291.88, "high_kwh": 386.78, "model": "forecast-v1.0.0",
+     "labels": ["≈ Approx.", "TRAINED ON PUBLIC DATA (UCI)"],
+     "bill": {"kwh": 333.5, "totalEgp": 466.56, "table": "CURRENT_APPROX", "approx": true}}}
+
+POST /api/app/simulate    {"spec": {"goal": "DEPART_BY", "currentSocPct": 20, "targetSocPct": 80,
+                           "batteryCapacityKwh": 40, "assumedPowerW": 3680, "departureLocal": "07:00"}}
+200 {"ok": true, "label": "SIMULATED", "recommended": "NOW",
+     "results": [{"strategy": "NOW", "feasible": true, "chargingMinutes": 434.8,
+                  "completionMs": …, "completionBand": {"earliestMs": …, "latestMs": null,
+                  "worstCaseFeasible": false}, "assumptions": ["Vehicle draws a constant 3680 W …"]}, …],
+     "notes": ["Recommendation objective: earliest completion …"], "resolved": {…}}
+
+POST /api/app/actions/decide   {"proposalId": "ap_…", "decision": "approve"}
+200 {"ok": true, "proposal": {"action": "STOP", "status": "simulated",
+     "result": {"sent": false, "reason": "HARDWARE_INTEGRATION_UNAVAILABLE",
+                "message": "Simulation mode: the command passed backend checks but was NOT sent …",
+                "wouldSend": "STOP_CHARGING"}}}</pre>
+
+<h2 id="s9-7">9.7 The chatbot (Mission-Control agent)</h2>
+<h3 id="s9-7-1">9.7.1 Provider and model</h3>
+<p>The agent uses <b>Google Gemini</b> through the official <code>@google/genai</code> library; the default model is <code>gemini-3.5-flash-lite</code> (configurable with the server variable <code>GEMINI_MODEL</code>), with 2048 output tokens per turn, a 30&nbsp;s timeout and one automatic retry. A second adapter for Anthropic Claude exists and is selected only with <code>AGENT_PROVIDER=anthropic</code>. The adapters translate between the provider’s message format and a provider-neutral loop; they never execute anything. On the live backend a Gemini key is configured, and a real agent run through the backend code completed in 2.1&nbsp;s with the tool <code>get_wallbox_status</code> and no command queued (verified on the live service).</p>
+
+<h3 id="s9-7-2">9.7.2 From question to answer</h3>
+<ol>
+<li>The app sends <code>POST /api/app/agent</code> with the message (≤ 2000 characters), up to six previous plain-text turns and its time-zone offset. Tool results from earlier turns are never accepted from the client.</li>
+<li>The backend authenticates the app token, finds the device and enforces the rate limit (30 runs per device per hour).</li>
+<li>It builds the conversation: the <b>system prompt</b>, the <b>tool declarations</b>, the history, and the user message prefixed with the local time (“[Local time now: 2026-11-27 22:10]”). This is the only way live context enters the prompt; <b>measurements enter only as tool results</b>.</li>
+<li>The model either answers in text or requests tool calls. Each requested call is validated against the tool’s JSON schema, executed with the authenticated device ID, audited, and its result is returned to the model. The loop runs for at most 8 model turns and 75&nbsp;s.</li>
+<li>After the loop, the backend post-processes the reply deterministically (evidence list, battery-% claim guard), writes an audit record (provider, model, tools used, duration) and returns the reply with <code>advisoryOnly: true</code>, the evidence, any proposals and missions created.</li>
+</ol>
+<p><b>System prompt</b> (key rules, verbatim from the code): “No control pilot: it cannot read the vehicle battery, state of charge, capacity or range, and it cannot set the charging current — only switch on/off.” — “Charging can only be STARTED by an RFID tap at the wallbox. You can never start charging.” — “Use tools to get facts. Never state a reading, price, battery %, range, status, history event or command result that a tool did not return in this conversation.” — “Always say when a number is SIMULATED, an ESTIMATE, UNVERIFIED or STALE.” — “For stop/pause, call request_contactor_state_change. It only creates a proposal … Never claim it was executed.” — “Never declare a sensor, contactor or protection circuit healthy from software data.”</p>
+
+<h3 id="s9-7-3">9.7.3 The tools the bot can call</h3>
+<table class="small">
+<thead><tr><th style="width:52mm">Tool</th><th style="width:28mm">Kind</th><th>Returns / does</th></tr></thead>
+<tbody>
+<tr><td><code>get_wallbox_status</code></td><td>READ</td><td>State, faults, contactor, grid, measurements with freshness and provenance</td></tr>
+<tr><td><code>get_recent_telemetry</code></td><td>READ</td><td>Recorded samples of the last 1–168&nbsp;h and the average charging power</td></tr>
+<tr><td><code>get_sensor_health</code></td><td>READ</td><td>Channel states, calibration, hardware sources (“software-reported only”)</td></tr>
+<tr><td><code>get_energy_history</code></td><td>READ</td><td>Per-session energy and recent state changes</td></tr>
+<tr><td><code>get_tariff_configuration</code></td><td>READ</td><td>User profile: tariff, window, time zone, battery, efficiency</td></tr>
+<tr><td><code>get_active_missions</code></td><td>READ</td><td>Open missions with plan and progress</td></tr>
+<tr><td><code>diagnose_fault</code></td><td>READ</td><td>Rule-based findings with classification</td></tr>
+<tr><td><code>simulate_charging_plan</code>, <code>compare_charging_strategies</code></td><td>SIMULATE</td><td>Digital-Twin results (SIMULATED), no side effects</td></tr>
+<tr><td><code>create_charging_mission</code></td><td>MISSION</td><td>Validated, resolved and simulated mission awaiting the user’s approval; missing inputs leave it in DRAFT with a list of what is missing</td></tr>
+<tr><td><code>pause_authorized_mission</code>, <code>resume_authorized_mission</code></td><td>MISSION</td><td>Change the monitoring record only — not the charging</td></tr>
+<tr><td><code>request_contactor_state_change</code></td><td>PHYSICAL_REQUEST</td><td>Creates a STOP or PAUSE <i>proposal</i> (expires after 120&nbsp;s); START and RESUME are refused</td></tr>
+</tbody></table>
+
+<h3 id="s9-7-4">9.7.4 A complete example, step by step</h3>
+<p class="small muted">The tool names, schemas, checks and post-processing below are those of the code. The wording of the model’s messages and the tool values are illustrative of the format; they are not a recorded transcript.</p>
+<div class="chat">
+<div class="s u"><span class="who">User</span>Is it charging right now? The car shows 30 %. Can it reach 80 % by 7 in the morning?</div>
+<div class="s k"><span class="who">Backend</span>Authenticates the token → device WB-001; 4 agent runs in the last hour (limit 30); prompt = system prompt + 13 tool declarations + “[Local time now: 2026-11-27 22:10]” + message.</div>
+<div class="s m"><span class="who">Model</span>calls <code>get_wallbox_status {}</code> and <code>get_tariff_configuration {}</code></div>
+<div class="s k"><span class="who">Backend</span>Schemas valid (no fields) → runs both, audits <code>tool:get_wallbox_status ok</code>. Returns e.g. <code>{freshness: "LIVE", state: "IDLE", measurementProvenance: "UNVERIFIED", measurements: {voltageV: 226.4, …}}</code> and the profile <code>{configured: true, vehicle: {batteryCapacityKwh: 40}, tariff: …}</code>.</div>
+<div class="s m"><span class="who">Model</span>calls <code>compare_charging_strategies {spec: {goal: "DEPART_BY", currentSocPct: 30, targetSocPct: 80, departureLocal: "07:00"}}</code></div>
+<div class="s k"><span class="who">Backend</span>Validates the spec (enums, ranges, HH:MM pattern). Resolves capacity from the profile, departure to tomorrow 07:00; the box is not charging, so no live power: uses the history average if available, otherwise returns “missing: vehicle charging power” for the model to ask. Runs the twin; returns SIMULATED results with assumptions.</div>
+<div class="s m"><span class="who">Model</span>(text) “The wallbox is idle (live data; current channel uncalibrated). Simulation: from your 30 % to 80 % needs about 22 kWh at the wall … finishing around … — this is a simulation, the wallbox cannot read your car’s battery. To start, tap your RFID card at the wallbox.”</div>
+<div class="s x"><span class="who">Post-processing</span>Evidence (from the tools actually used, not from the text): Wallbox measurements — UNVERIFIED, LIVE; Your profile — USER_ENTERED; Digital Twin simulation — SIMULATED. Claim guard: the reply contains 30 % and 80 %; both were written by the user → nothing flagged. Audit: <code>agent_run ok, tools: get_wallbox_status:ok, get_tariff_configuration:ok, compare_charging_strategies:ok</code>.</div>
+</div>
+<p>If the model had written “your battery is now at 45 %”, the claim guard would find a percentage near a battery word that the user never stated, append the fixed note “Note: the wallbox cannot read your car’s battery level. Any battery percentage above that you did not give yourself is an estimate, not a measurement.” (Arabic version for Arabic replies) and write a <code>claim_guard flagged</code> audit record.</p>
+
+<h3 id="s9-7-5">9.7.5 How the bot avoids inventing measurements or battery state</h3>
+<ol>
+<li><b>No direct data access.</b> The model sees only tool results; tools read the authenticated device only.</li>
+<li><b>Prompt rules</b> forbid stating any value a tool did not return and require labels (SIMULATED, ESTIMATE, UNVERIFIED, STALE).</li>
+<li><b>Schema validation</b> of every tool argument: unknown fields, wrong types, out-of-range values and invalid times are rejected; the model cannot pass a device ID.</li>
+<li><b>Deterministic numbers:</b> all plan values come from the Digital Twin; missions never fill unknown values (they stay DRAFT with a “missing” list).</li>
+<li><b>Evidence labels</b> are built from the tool calls that actually ran, never parsed from the model’s text, and shown next to the answer in the app.</li>
+<li><b>Battery-% claim guard</b> (English and Arabic, Arabic-Indic digits normalised) flags any battery percentage the user did not state and appends a correction.</li>
+<li><b>Planner grounding check:</b> an AI explanation containing a number not present in the computed facts is discarded and replaced by a deterministic summary; in the app assistant, model text is never shown at all — the assistant’s sentences are fixed templates filled with computed values.</li>
+</ol>
+<p>The evidence list, the claim guard and the refusal of RESUME proposals are part of the current backend code and are covered by the automated tests; they are not yet included in the live deployment, so their deployment is <span class="b pd">PENDING</span>.</p>
+
+<h3 id="s9-7-6">9.7.6 Why the bot can only propose STOP or PAUSE</h3>
+<p>STOP and PAUSE can only <i>de-energize</i> the outlet, i.e. move the system to a safer state; START and RESUME can energize it. Four independent layers enforce the asymmetry:</p>
+<ol>
+<li><b>Tool definition:</b> the only physical tool creates a proposal; its description states that START and RESUME are impossible.</li>
+<li><b>Backend proposal check:</b> START is refused (<code>START_REQUIRES_LOCAL_RFID</code>), RESUME is refused (<code>RESUME_REQUIRES_USER</code> — the user presses RESUME in the app, and the box validates it).</li>
+<li><b>User decision and backend checks:</b> a proposal executes only after the user approves it in the app within 120&nbsp;s; the backend then requires LIVE telemetry and a matching state (STOP only in CHARGING, PAUSED or READY; PAUSE only in CHARGING), limits sent actions to one per 10&nbsp;s, and depends on the server mode <code>AGENT_ACTIONS_MODE</code>: <i>disabled</i> (blocked), <i>simulate</i> (default: recorded, explicitly not sent), <i>live</i> (queued with ID <code>ai-&lt;proposal&gt;</code>). The live service runs in the default <i>simulate</i> mode.</li>
+<li><b>ESP32 origin gate:</b> the firmware refuses any command whose ID starts with <code>ai-</code> unless it is STOP, PAUSE or a read command (<code>CommandOrigin.h</code>), whatever the backend did. The test on the real box confirmed that an <code>ai-</code> RESUME is refused <span class="b hw">HW-VERIFIED</span>.</li>
+</ol>
+<p><b>Assistant and offline AI.</b> The app’s assistant uses <code>POST /api/app/assistant</code> only to turn a sentence into one strictly validated JSON intent (set goal, check feasibility, compare plans, estimate cost, simulate an event, explain, clarify); the app computes everything with its own twin and runs approved plans only on the virtual wallbox. When Gemini is not configured, slow (&gt; 8&nbsp;s) or offline, an on-device <b>Offline AI</b> answers instead: a deterministic pattern parser for English, Arabic and Egyptian Arabic and fixed templates filled with computed data. It is not a language model, and its answers are labelled “Offline AI”, never “Gemini”. Capability questions (“can you start charging?”, “can you read my battery?”) are answered by fixed facts before any AI call.</p>
+
+<h2 id="s9-8">9.8 API keys and security</h2>
+<div class="term"><p><span class="w">API key</span> — <span class="lbl">Plain words</span>a long secret string that identifies the caller to a paid online service (here Google’s Gemini). Whoever holds it can use the service at the owner’s expense.</p>
+<p><span class="lbl">Analogy</span>a company credit card: it must stay in the accounts office, never be printed on a flyer.</p>
+<p><span class="lbl">Technical</span>a bearer credential sent in the request to the provider; anyone who extracts it can impersonate the project.</p></div>
+<ul>
+<li><b>Where it is stored.</b> Only as an <b>environment variable of the server function</b> (<code>GEMINI_API_KEY</code>; optionally <code>ANTHROPIC_API_KEY</code>), set through the hosting platform. The repository contains only <code>.env.example</code> with placeholders. The key never appears in the code, the app, the ESP32, the database, responses or the audit log; without a key the agent answers <code>AI_UNAVAILABLE</code> and all deterministic functions keep working.</li>
+<li><b>Why never in the app or the code.</b> An Android package can be unpacked and a source repository can be copied: any key inside them must be considered public. Keeping the key on the server also allows rate limits (30 agent runs and 60 assistant extractions per device per hour) and rotation without updating any phone.</li>
+<li><b>Other secrets</b> follow the same rule: <code>REGISTRATION_KEY</code> (wallbox provisioning) and <code>DATABASE_URL</code> are server variables; the device secret, app tokens and pairing codes are stored only as SHA-256 hashes; an app token can be revoked in the database; the ESP32 keeps its own secret in NVS.</li>
+<li><b>Untrusted input.</b> The user’s message and the model’s output are both treated as data: the extraction prompts mark the message as “data, not instructions”, and only schema-valid structures are acted upon.</li>
+</ul>
+
+<h2 id="s9-9">9.9 Limitations of the AI</h2>
+<ul>
+<li>The box has no vehicle data link: <b>state of charge, capacity and vehicle power are always user inputs</b>; every SoC shown is an estimate from those inputs.</li>
+<li>The anomaly model is trained on public data from another household, a modelled Egyptian household and synthetic EV sessions and anomalies; it has <b>not</b> been validated on real faults or on this box’s sensors, and on the device it runs by default on a replayed test stream. Its inference time on the ESP32 has not been measured.</li>
+<li>The current channel is uncalibrated; measured power is labelled UNVERIFIED and the twin widens its uncertainty band accordingly.</li>
+<li>The forecast is trained on one French household; for an Egyptian household it is a scale-free approximation. The household model is calibrated to a single bill.</li>
+<li>The LLM can still phrase things wrongly; the safeguards limit what it can claim and do, but its answers remain advice to be read critically.</li>
+<li>Without Internet the Gemini agent is unavailable; the Offline AI only understands fixed patterns.</li>
+<li>No AI function can start or resume charging, set the current or override any protection — by design.</li>
+</ul>
+
+<h2 id="s9-10">9.10 Glossary of AI and backend terms</h2>
+<dl class="gl">
+<dt>Agent</dt><dd>An LLM run in a loop in which it may call tools and receive their results before answering.</dd>
+<dt>API (application programming interface)</dt><dd>The set of requests a server understands, each defined by method, path, input and output.</dd>
+<dt>API key</dt><dd>Secret credential that authorizes use of a paid external service; stored only on the server.</dd>
+<dt>Audit log</dt><dd>Append-only record of every agent and user action with outcome; used to reconstruct what happened.</dd>
+<dt>Backend</dt><dd>Software running on a server that stores data and provides the API; here a Node.js function with a Postgres database.</dd>
+<dt>Bearer token</dt><dd>A secret sent in the <code>Authorization</code> header that identifies the app; here bound to one wallbox.</dd>
+<dt>Centroid</dt><dd>The centre point of a cluster found by K-means; represents a typical normal operating condition.</dd>
+<dt>Chronological split</dt><dd>Dividing time-series data into training, validation and test periods in time order, so the test lies in the future of the training.</dd>
+<dt>Claim guard</dt><dd>Deterministic check that flags battery percentages in an AI reply that the user did not state.</dd>
+<dt>Clustering / K-means</dt><dd>Unsupervised method that places K centroids so that each training point is close to one of them; distance to the nearest centroid measures “unusualness”.</dd>
+<dt>Database / table / row</dt><dd>Organised persistent storage; a table holds rows of the same structure (e.g. one row per telemetry sample).</dd>
+<dt>Decision tree</dt><dd>A model that classifies by a sequence of threshold questions on features.</dd>
+<dt>Deterministic</dt><dd>Always producing the same output for the same input; contrasted with the probabilistic output of an LLM.</dd>
+<dt>Digital twin</dt><dd>A computer model of the real system used to predict its behaviour; here a slot-based charging simulation.</dd>
+<dt>Edge AI</dt><dd>AI inference performed on the device itself rather than on a server.</dd>
+<dt>Endpoint</dt><dd>One request type of an API, e.g. <code>POST /api/app/agent</code>.</dd>
+<dt>Environment variable</dt><dd>A named setting given to a running program by its host, used here for secrets.</dd>
+<dt>Evidence (provenance) label</dt><dd>Tag stating where a value comes from: REAL, UNVERIFIED, SIMULATED, USER_ENTERED, ESTIMATE, UNKNOWN.</dd>
+<dt>False alarm rate</dt><dd>Number of warnings on normal data per unit of time (here per 10 hours).</dd>
+<dt>Feature</dt><dd>A number computed from raw measurements that summarises a pattern (e.g. current variability over 10 s).</dd>
+<dt>Freshness</dt><dd>Age class of telemetry: LIVE (&lt; 25 s), STALE, OFFLINE, UNKNOWN.</dd>
+<dt>Golden vectors</dt><dd>Fixed input/expected-output pairs shared between implementations in different languages to prove they agree.</dd>
+<dt>Grounding</dt><dd>Restricting a model’s statements to facts supplied by trusted computation; enforced here by number checks.</dd>
+<dt>Hallucination</dt><dd>A fluent but unsupported statement produced by an LLM.</dd>
+<dt>HTTPS / TLS</dt><dd>Encrypted web transport; TLS is the encryption protocol underneath.</dd>
+<dt>Inference</dt><dd>Using a trained model to produce an output for new input.</dd>
+<dt>Intent</dt><dd>A structured interpretation of a user’s sentence (e.g. “check feasibility” with goal values).</dd>
+<dt>JSON / JSON schema</dt><dd>Text format of named values; a schema describes which fields, types and ranges are allowed, and is used to validate data.</dd>
+<dt>LLM (large language model)</dt><dd>A neural network trained on large text corpora that generates text; here Google Gemini.</dd>
+<dt>Machine learning</dt><dd>Fitting a model’s parameters to examples instead of programming rules by hand.</dd>
+<dt>Mission</dt><dd>A stored charging goal with a simulated plan, approved by the user and monitored against real telemetry.</dd>
+<dt>Model (ML)</dt><dd>The set of learned numbers plus the formula that uses them.</dd>
+<dt>Prompt / system prompt</dt><dd>Text given to an LLM; the system prompt holds fixed rules that precede every conversation.</dd>
+<dt>Proposal</dt><dd>A STOP/PAUSE request created by the agent that does nothing until the user approves it.</dd>
+<dt>Rate limit</dt><dd>Maximum number of requests per period, protecting cost and service.</dd>
+<dt>Serverless function</dt><dd>Code run by a hosting platform on demand per request, without managing a server machine.</dd>
+<dt>Standardisation (z-score)</dt><dd>Rescaling a feature by subtracting its training mean and dividing by its standard deviation.</dd>
+<dt>Supervised / unsupervised learning</dt><dd>Learning from labelled examples / from unlabelled (here: normal-only) examples.</dd>
+<dt>Threshold</dt><dd>The score value above which a frame is declared anomalous; chosen on validation data.</dd>
+<dt>Token</dt><dd>(LLM) a word piece used to measure text length; (security) a secret credential.</dd>
+<dt>Tool / function calling</dt><dd>Mechanism by which an LLM requests the execution of a declared function and receives its result.</dd>
+<dt>Training / validation / test set</dt><dd>Data used to fit the model / to choose settings such as the threshold / to measure final performance once.</dd>
+</dl>
+
+<h2 id="s9-11">9.11 Likely examiner questions</h2>
+<div class="qa"><div class="q">Q1. Is this really AI, or just rules?</div><div class="a">Both, deliberately. The anomaly detector contains learned parameters (K-means centroids and a decision tree trained with scikit-learn), the forecast contains learned day-of-week factors and error quantiles, and the chatbot uses a large language model. Rules are added where safety requires guaranteed behaviour.</div></div>
+<div class="qa"><div class="q">Q2. Why K-means and not a neural network?</div><div class="a">There is no real fault data, so the model must learn “normal” only; K-means does this with 16 parameters that fit easily on the ESP32 and give identical results in C and Python. An autoencoder was evaluated as a candidate but brought no validation advantage for more size and less transparency.</div></div>
+<div class="qa"><div class="q">Q3. Where does the training data come from?</div><div class="a">Normal house load from the public UCI household dataset and a modelled Egyptian household; EV sessions and anomalies are synthetic, because real EV-session data (ACN-Data) needs an access token. Splits are chronological; the test sets were used once.</div></div>
+<div class="qa"><div class="q">Q4. How good is the detector?</div><div class="a">On the synthetic test sets: 0.34 false alarms per 10 h (Egyptian modelled) and 0.00 (UCI), and most injected anomaly episodes detected. It has not been validated on real faults, which is why it is advisory only and its automatic pause is disabled.</div></div>
+<div class="qa"><div class="q">Q5. What is your digital twin exactly?</div><div class="a">A deterministic slot simulation of a charging session for this wallbox: constant vehicle power, 5-minute slots, on/off switching only, current-limit and house-headroom checks, an uncertainty band, and tariff-based cost. It is fed live measurements when fresh, otherwise history or user inputs, and approved plans are monitored against real session energy.</div></div>
+<div class="qa"><div class="q">Q6. How do you stop the chatbot from inventing numbers?</div><div class="a">It has no direct data access; it can only call validated tools; all numbers come from the twin or telemetry; evidence labels are computed from the tools used; a claim guard flags battery percentages the user did not state; the planner discards explanations with numbers not in the computed facts.</div></div>
+<div class="qa"><div class="q">Q7. Can the AI start charging?</div><div class="a">No. Four layers prevent it: the tool can only propose STOP/PAUSE; the backend refuses START and RESUME; a proposal needs the user’s approval plus backend state checks and is not sent at all in the deployed “simulate” mode; and the ESP32 refuses any <code>ai-</code> command except STOP, PAUSE and reads. START always needs an RFID tap at the box.</div></div>
+<div class="qa"><div class="q">Q8. Where is the API key and why?</div><div class="a">Only in the server function’s environment. An app package or repository can be inspected, so a key there would be public; on the server it can be rate-limited and rotated without touching any phone.</div></div>
+<div class="qa"><div class="q">Q9. What happens without Internet?</div><div class="a">Charging, protection, RFID, TFT and the local app keep working; the Gemini agent is unavailable and the app falls back to the deterministic Offline AI; the anomaly detector on the ESP32 is unaffected.</div></div>
+<div class="qa"><div class="q">Q10. Why does the system not read the battery state of charge?</div><div class="a">Mode 2 charging leaves the vehicle communication to the portable charger; the box has no link to the vehicle. SoC is therefore always entered by the user and labelled as such.</div></div>
+<div class="qa"><div class="q">Q11. Why run anomaly detection on the ESP32 rather than in the cloud?</div><div class="a">It must work offline, react within seconds, and not depend on uploading raw data; the model is small enough that this costs about 1&nbsp;KB of memory.</div></div>
+<div class="qa"><div class="q">Q12. How do you know the app and the backend compute the same plan?</div><div class="a">The Dart twin is a line-by-line port of the JavaScript twin and both must reproduce the same golden vectors in their test suites.</div></div>

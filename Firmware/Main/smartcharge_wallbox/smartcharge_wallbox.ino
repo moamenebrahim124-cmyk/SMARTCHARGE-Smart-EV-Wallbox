@@ -16,6 +16,7 @@
 #include "src/config.h"
 #include "src/core/WallboxController.h"
 #include "src/metering/MeasurementEngine.h"
+#include "src/util/QuietBus.h"
 #include "src/net/ApiServer.h"
 #include "src/net/Protocol.h"
 #include "src/net/SerialConsole.h"
@@ -69,6 +70,7 @@ static SimulatedCurrentSensor* const simCurrent = &currentSensor;
 #endif
 static SimulatedContactor simContactor(plant);  // default build only; relay-live builds infer feedback from the coil output
 static bool gMeterTestActive = false;            // `meter test` injection active (coil interlock input)
+static uint32_t gRelayLowAtMs = 0;  // v1.8.0 boot log
 static RelayController relay;                              // relay GPIO12 (hard-disabled when RELAY_HW_DISABLED)
 static RelayDrivenContactor contactor(simContactor, relay);  // contactor feedback stays simulated
 static SimulatedPowerSupply powerSupply(plant);
@@ -104,7 +106,11 @@ static void loadSensorThresholds() {
   p.begin("sensorcal", true);
   const float noac = p.isKey("noacV") ? p.getFloat("noacV") : cfg::kNoAcDefaultV;
   const float icut = p.isKey("icutA") ? p.getFloat("icutA") : cfg::kCtPersistA;
+  const float gk = p.isKey("gk") ? p.getFloat("gk") : ctnf::kGateSigmaDefault;
+  const float gh = p.isKey("gh") ? p.getFloat("gh") : ctnf::kGateHystDefault;
   p.end();
+  metering.setGate(gk >= ctnf::kGateSigmaMin && gk <= ctnf::kGateSigmaMax ? gk : ctnf::kGateSigmaDefault,
+                   gh >= ctnf::kGateHystMin && gh <= ctnf::kGateHystMax ? gh : ctnf::kGateHystDefault);
   metering.setNoAcBelowV(noac >= 0 && noac <= cfg::kNoAcMaxV ? noac : cfg::kNoAcDefaultV);
   metering.setCurrentCutoffA(icut >= 0 && icut <= cfg::kCurrentCutoffMaxA ? icut : cfg::kCtPersistA);
 }
@@ -146,6 +152,8 @@ void meterReport() {
                 currentSensor.channel().calSource());
   Serial.printf("[meter] thresholds: no-AC below %.1f V, current noise cut-off %.2f A (persistence %d windows); grid present >= %.0f V\n",
                 metering.noAcBelowV(), metering.currentCutoffA(), cfg::kCtPersistWindows, cfg::kGridPresentVrms);
+  Serial.printf("[meter] quiet bus: RFID/TFT held off during sampling, %lu window(s) sampled without the gate (quiet misses)\n",
+                (unsigned long)quietBus().quietMisses());
   if (MeasurementEngine::noiseFilterEnabled())
     Serial.printf("[meter] CT noise filter ON: boot zero %s, offset %.1f mV, noise floor %.2f A, deadband %.2f A%s\n",
                   ctnf::wire(metering.zeroState()), metering.zeroOffsetMv(), metering.noiseFloorA(), metering.deadbandA(),
@@ -254,7 +262,48 @@ static void calGuarded(const String& key, bool fromRef, float x) {
 // `cal ...` (SerialConsole delegates here). `cal ct reset` itself is executed by
 // the SerialConsole (it owns the controller); this prints the result.
 // `meter raw`: one window of GPIO35 pin samples (mV) for offline analysis (FFT).
-void meterRaw() {
+// `meter raw i` / `meter raw v`: one published window exactly as it entered the
+// pipeline: pin mV (= sample / factor), real timestamps, and the pipeline's own
+// result for that window. Read-only diagnostics (no thresholds, no relay).
+static MeasurementEngine::RawSnapshot gRawCopy;  // 6.4 KB: never on the stack
+bool rawSnapshotJson(const String& ch, String& out) {
+  if (!metering.copyRawSnapshot(gRawCopy)) return false;
+  const bool cur = ch != "v";
+  AdcChannel& c = cur ? currentSensor.channel() : voltageSensor.channel();
+  const float f = c.factor() > 0 ? c.factor() : 1.0f;
+  const float* x = cur ? gRawCopy.i : gRawCopy.v;
+  out.reserve(9000);
+  out = "{\"ch\":\"";
+  out += cur ? "i1" : "v";
+  out += "\",\"pin\":" + String(c.pin()) + ",\"factor\":" + String(f, 3) + ",\"cal\":\"" + c.calSource() +
+         "\",\"window\":" + String(gRawCopy.window) + ",\"n\":" + String(gRawCopy.n) +
+         ",\"irmsCalcA\":" + String(gRawCopy.irmsCalcA, 4) + ",\"currentA\":" +
+         (isnan(gRawCopy.currentA) ? String("null") : String(gRawCopy.currentA, 4)) +
+         ",\"vrmsCalc\":" + String(gRawCopy.vrmsCalc, 3) + ",\"mv\":[";
+  for (uint32_t k = 0; k < gRawCopy.n; k++) {
+    if (k) out += ',';
+    out += String(lroundf(x[k] * 1000.0f / f));
+  }
+  out += "],\"tUs\":[";
+  for (uint32_t k = 0; k < gRawCopy.n; k++) {
+    if (k) out += ',';
+    out += String(gRawCopy.tUs[k]);
+  }
+  out += "]}";
+  return true;
+}
+
+void meterRaw(const String& ch) {
+  if (ch == "i" || ch == "i1" || ch == "vw") {
+    String js;
+    if (!rawSnapshotJson(ch == "vw" ? String("v") : String("i"), js)) {
+      Serial.println("[rawjson] ERR no snapshot yet");
+      return;
+    }
+    Serial.print("[rawjson] ");
+    Serial.println(js);
+    return;
+  }
   static uint16_t buf[cfg::kWindowSamples];
   const uint32_t n = voltageSensor.channel().copySamples(buf, cfg::kWindowSamples);
   Serial.printf("[raw] v dtUs=%lu n=%lu:", (unsigned long)cfg::kSampleIntervalUs, (unsigned long)n);
@@ -276,6 +325,29 @@ bool meterCalCommand(const String* t, int n) {
     gNoise.untilMs = millis() + (uint32_t)(secs * 1000);
     gNoise.lastWin = metering.windows();
     Serial.printf("[noise] capturing %.0f s - NO load on the CT; mains OFF for the voltage floor...\n", secs);
+    return true;
+  }
+  if (a == "gate") {  // v1.8.0: `cal gate` | `cal gate <k> <hyst>` | `cal gate default`
+    if (n >= 3 && t[2] == "default") {
+      saveSensorThreshold("gk", NAN);
+      saveSensorThreshold("gh", NAN);
+      metering.setGate(ctnf::kGateSigmaDefault, ctnf::kGateHystDefault);
+    } else if (n >= 4) {
+      const float k = t[2].toFloat(), h = t[3].toFloat();
+      if (!(k >= ctnf::kGateSigmaMin && k <= ctnf::kGateSigmaMax && h >= ctnf::kGateHystMin && h <= ctnf::kGateHystMax)) {
+        Serial.printf("ERR cal gate <k %.0f-%.0f> <hyst %.2f-%.2f>\n", ctnf::kGateSigmaMin, ctnf::kGateSigmaMax,
+                      ctnf::kGateHystMin, ctnf::kGateHystMax);
+        return true;
+      }
+      metering.setGate(k, h);
+      saveSensorThreshold("gk", k);
+      saveSensorThreshold("gh", h);
+    }
+    Serial.printf("[gate] %s idle n=%d mean=%.3f A sigma=%.3f A max=%.3f A | k=%.1f hyst=%.2f | ON %.2f A OFF %.2f A%s\n",
+                  MeasurementEngine::noiseFilterEnabled() ? ctnf::wire(metering.zeroState()) : "FILTER_OFF",
+                  metering.idleWindows(), metering.idleMeanA(), metering.idleSigmaA(), metering.idleMaxA(),
+                  metering.gateK(), metering.gateHyst(), metering.gateOnA(), metering.gateOffA(),
+                  MeasurementEngine::noiseFilterEnabled() ? "" : " (CT_NOISE_FILTER=0: gate not applied)");
     return true;
   }
   if (a == "thr") {
@@ -368,8 +440,22 @@ void sensorDetailTelemetry(JsonObject v, JsonObject i) {
     if (!isnan(metering.zeroOffsetMv())) nf["zeroOffsetMv"] = roundf(metering.zeroOffsetMv() * 10) / 10.0f;
     if (!isnan(metering.noiseFloorA())) nf["noiseFloorA"] = roundf(metering.noiseFloorA() * 100) / 100.0f;
     nf["deadbandA"] = roundf(metering.deadbandA() * 100) / 100.0f;
+    // v1.8.0 statistical gate (CtNoiseFloor.h): idle statistics + thresholds.
+    nf["method"] = "T_off=F=max(cutoff, mean+k*sigma, maxIdle); T_on=F*(1+hyst)";
+    nf["idleWindows"] = metering.idleWindows();
+    if (!isnan(metering.idleMeanA())) nf["idleMeanA"] = roundf(metering.idleMeanA() * 1000) / 1000.0f;
+    if (!isnan(metering.idleSigmaA())) nf["idleSigmaA"] = roundf(metering.idleSigmaA() * 1000) / 1000.0f;
+    nf["idleMaxA"] = roundf(metering.idleMaxA() * 1000) / 1000.0f;
+    nf["k"] = metering.gateK();
+    nf["hysteresis"] = metering.gateHyst();
+    nf["onA"] = roundf(metering.gateOnA() * 100) / 100.0f;
+    nf["offA"] = roundf(metering.gateOffA() * 100) / 100.0f;
     nf["belowNoiseFloor"] = metering.latest().currentBelowNoiseFloor;
     nf["biasDrift"] = metering.latest().ctBiasDrift;
+  }
+  {
+    const Measurement lm = metering.latest();
+    if (!isnan(lm.currentRawA)) i["rawA"] = roundf(lm.currentRawA * 1000) / 1000.0f;  // raw window RMS, preserved
   }
 }
 // Bench fault injection: `meter test vscale <x>` | `meter test force <v|i1> <mid|clip|flat>` |
@@ -418,7 +504,8 @@ bool meterSetCal(const String&, float) { return false; }
 void meterReport() { Serial.println("[meter] simulated measurement build (METER_BACKEND=METER_SIMULATED)"); }
 static void loadSensorThresholds() {}
 static void noisePump() {}
-void meterRaw() { Serial.println("[raw] simulated measurement build: no pin samples"); }
+void meterRaw(const String&) { Serial.println("[raw] simulated measurement build: no pin samples"); }
+bool rawSnapshotJson(const String&, String&) { return false; }
 bool meterCalCommand(const String* t, int n) {
   if (n >= 2 && t[1] == "ct") {
     Serial.printf("[cal] CT model %s (simulated measurement build)\n", currentSensor.ctModel());
@@ -443,6 +530,80 @@ void requestRfidDiagnostics() { rfid.requestDiagnostics(); }
 #endif
 
 static WallboxController wallbox(metering, contactor, rfid, powerSupply, currentSensor);
+
+// -- v1.8.0 OFF-only self-tests (serial console only, never REST / app / cloud) --
+// Each one can only make the coil drop: it never requests ON and never feeds a
+// value that could look like grid or a valid reading. Allowed in relay-live builds.
+//   selftest sensorfault  forces the EV current channel FLAT (invalid windows) through the
+//                         REAL validity -> debounce -> SENSOR_FAULT -> relay OFF path and
+//                         prints the measured latency coil HIGH -> LOW (target <= 2000 ms).
+//   selftest hang         stops loop(): the esp_timer coil guard must drop GPIO12 within
+//                         kCoilHeartbeatMs (guardTrips +1), then the task watchdog resets.
+//   selftest panic        abort(): firmware failure -> reset -> GPIO12 input, pulled LOW.
+struct SelfTest { bool active = false; uint32_t t0 = 0; bool coilAtStart = false; };
+static SelfTest gSelfTest;
+static void selfTestClearForce() {
+#if METER_BACKEND == METER_ADC
+  currentSensor.channel().setTestForce(AdcChannel::Status::Ok, false);
+#endif
+}
+bool selfTest(const String& what) {
+#if METER_BACKEND == METER_ADC
+  if (what == "sensorfault") {
+    gSelfTest.active = true;
+    gSelfTest.t0 = millis();
+    gSelfTest.coilAtStart = relay.outputHigh();
+    currentSensor.channel().setTestForce(AdcChannel::Status::Flat, true);  // NOT gMeterTestActive: the real fault path must trip
+    Serial.printf("[selftest] sensorfault injected at %lu ms, coil %s\n", (unsigned long)gSelfTest.t0,
+                  gSelfTest.coilAtStart ? "ON (timing)" : "OFF (latency not measurable - tap a card first)");
+    return true;
+  }
+#endif
+  if (what == "hang") {
+    Serial.printf("[selftest] loop hang: coil guard must drop GPIO12 within %lu ms, then WDT reset (guardTrips now %lu)\n",
+                  (unsigned long)cfg::kCoilHeartbeatMs, (unsigned long)relay.guardTrips());
+    Serial.flush();
+    const uint32_t t0 = millis();
+    const uint32_t trips0 = relay.guardTrips();
+    bool reported = false;
+    for (;;) {  // no service(): the heartbeat stops, the guard timer acts; the loop WDT resets the chip
+      if (!reported && relay.guardTrips() > trips0) {
+        Serial.printf("[selftest] guard dropped coil after %lu ms (guardTrips %lu)\n", (unsigned long)(millis() - t0),
+                      (unsigned long)relay.guardTrips());
+        reported = true;
+      }
+      delay(1);
+    }
+  }
+  if (what == "panic") {
+    Serial.println("[selftest] abort() - firmware failure; GPIO12 returns to input (10k pull-down) on reset");
+    Serial.flush();
+    abort();
+  }
+  return false;
+}
+static void selfTestTick() {
+  if (!gSelfTest.active) return;
+  const uint32_t dt = millis() - gSelfTest.t0;
+  const bool off = !relay.outputHigh();
+  if (off && gSelfTest.coilAtStart) {
+    selfTestClearForce();
+    gSelfTest.active = false;
+    Serial.printf("[selftest] sensorfault: coil OFF after %lu ms (%s, limit 2000 ms) block=%s faults=0x%04x guardTrips=%lu\n",
+                  (unsigned long)dt, dt <= 2000 ? "PASS" : "FAIL", relay.blockReason(), (unsigned)wallbox.faults(),
+                  (unsigned long)relay.guardTrips());
+    Serial.println("[selftest] the session stays stopped; tap a card again after the fault clears");
+  } else if (!gSelfTest.coilAtStart && dt > 3000) {
+    selfTestClearForce();
+    gSelfTest.active = false;
+    Serial.printf("[selftest] sensorfault: injection cleared after %lu ms (coil was OFF, no timing) faults=0x%04x\n",
+                  (unsigned long)dt, (unsigned)wallbox.faults());
+  } else if (dt > 5000) {
+    selfTestClearForce();
+    gSelfTest.active = false;
+    Serial.printf("[selftest] sensorfault: FAIL coil still %s after %lu ms\n", off ? "OFF" : "ON", (unsigned long)dt);
+  }
+}
 static WifiManager wifi;
 // Relay-live builds (DEMO_MODE / MAINS_COMMISSIONED): no simulation hooks at all
 // (REST /api/*/simulate and serial sim commands answer UNSUPPORTED), so no
@@ -450,6 +611,7 @@ static WifiManager wifi;
 static SimulationHooks* const hooks = RELAY_LIVE ? nullptr : &simHooks;
 bool relayOutputHigh() { return relay.outputHigh(); }
 const char* relayBlockReason() { return relay.blockReason(); }
+uint32_t relayGuardTrips() { return relay.guardTrips(); }
 static ApiServer api(wallbox, currentSensor, hooks);
 static SerialConsole console(wallbox, wifi, api, hooks);
 static DisplayUi display;  // read-only observer of the controller
@@ -540,10 +702,14 @@ static uint32_t lastReportMs = 0;
 void setup() {
   Serial.begin(115200);
   relay.begin();  // first: GPIO12 driven LOW (relay OFF) before anything else runs
+  gRelayLowAtMs = millis();
   delay(200);
   Serial.println();
   Serial.println("==================================================");
-  Serial.printf(" SmartCharge Wallbox  fw %s  (%s)\n", FW_VERSION, FW_BUILD);
+  Serial.printf(" %s  (%s)  - %s\n", FW_PRODUCT, FW_BUILD,
+                RELAY_LIVE && DEMO_MODE ? "NO-LOAD CONTACTOR TEST build (not an EV charger)" : "SmartCharge Wallbox");
+  Serial.printf(" RESET reason %d; GPIO12 driven LOW at %lu ms after boot (before any other init)\n",
+                (int)esp_reset_reason(), (unsigned long)gRelayLowAtMs);
   Serial.printf(" Chip %s rev %d, %d MHz, heap %u\n", ESP.getChipModel(), ESP.getChipRevision(), ESP.getCpuFreqMHz(),
                 ESP.getFreeHeap());
   Serial.printf(" MEASUREMENT: %s\n", METER_BACKEND == METER_ADC
@@ -554,10 +720,10 @@ void setup() {
                     : "SIMULATED");
   Serial.printf(" RELAY (contactor coil only): %s   CONTACTOR FEEDBACK: %s\n",
                 RELAY_HW_DISABLED ? "HW DISABLED (RELAY_HW_DISABLED=1, GPIO12 held LOW always)"
-                : DEMO_MODE       ? "ENABLED GPIO12 (DEMO_MODE: 60 s auto-stop, 65 s hard limit)"
+                : DEMO_MODE       ? "ENABLED GPIO12 (NO-LOAD TEST: 60 s auto-stop, 65 s hard limit)"
                                   : "ENABLED GPIO12 (MAINS_COMMISSIONED, checklist signed, 24 h session limit)",
                 RELAY_LIVE ? "INFERRED from coil output (no auxiliary contact)" : "SIMULATED");
-  if (DEMO_MODE) Serial.println(" *** DEMO MODE - NO LOAD CONNECTED - all values LIVE; current/energy UNCALIBRATED ***");
+  if (DEMO_MODE) Serial.println(" *** NO-LOAD CONTACTOR TEST - outputs 2/4 EMPTY - NOT AN EV CHARGER; current UNCALIBRATED ***");
   Serial.printf(" RFID: %s\n", RFID_BACKEND == RFID_MFRC522 ? "REAL MFRC522 (SPI SS=5 SCK=18 MOSI=23 MISO=19 RST=22)"
                                                              : "SIMULATED");
   Serial.printf(" DISPLAY: %s\n", DISPLAY_TFT ? "TFT ILI9341 240x320, 8-bit parallel (RST=32 CS=33 RS=15 WR=4 RD=2 D0-D7=21,13,26,25,17,16,27,14)"
@@ -639,6 +805,7 @@ void loop() {
     relay.service(blocking, wallbox.lastValidWindowMs() != 0, wallbox.lastValidWindowMs(),
                   !VOLTAGE_MEASURED || wallbox.gridAvailable(),
                   wallbox.simulationOverrideActive() || gMeterTestActive);
+    selfTestTick();
     // Edge-AI hooks: inputs for the REAL data source; optional auto-pause request
     // (ANOMALY_AUTO_PAUSE=1 and REAL source only) goes through the state machine's
     // own PAUSE validation — never to the relay directly.
@@ -663,6 +830,7 @@ void loop() {
       ui.voltageV = m.voltageValid ? m.voltageV : NAN;
       ui.noAc = m.voltageValid && !m.gridPresent;  // fw 1.7.1: TFT shows "No AC", never a scaled noise value
       ui.currentA = m.currentValid ? m.currentA : NAN;
+      ui.belowNoiseFloor = m.currentValid && m.currentBelowNoiseFloor;
       ui.powerW = m.powerW;
       ui.demoMode = DEMO_MODE;
       ui.frequencyHz = m.frequencyHz;

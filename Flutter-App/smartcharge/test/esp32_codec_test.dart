@@ -176,4 +176,15 @@ void main() {
     final e = Esp32Codec.event({'id': 'E-1', 'ts': 0, 'agoS': 5, 'kind': 'GRID_LOST'}, receivedAt: now);
     expect(e.timestamp, now.subtract(const Duration(seconds: 5)));
   });
+
+  test('fw v1.8.0 no-load contactor test build: device.demo marks the status (app shows NO-LOAD banner)', () {
+    Map<String, dynamic> f(Map<String, dynamic> device) => {
+          'v': 1,
+          'type': 'telemetry',
+          'device': {'id': 'WB-001', 'fw': '1.8.0', ...device, 'hw': {'relay': 'GPIO12_DEMO'}},
+          'charging': {'state': 'CHARGING', 'contactor': 'CLOSED'},
+        };
+    expect(Esp32Codec.telemetry(f({'demo': true}), receivedAt: now).status.demoMode, isTrue);
+    expect(Esp32Codec.telemetry(f({}), receivedAt: now).status.demoMode, isFalse);
+  });
 }

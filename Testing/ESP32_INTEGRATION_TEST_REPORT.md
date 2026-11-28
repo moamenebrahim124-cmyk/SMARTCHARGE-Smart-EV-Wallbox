@@ -106,7 +106,7 @@ App unit/widget tests: **24/24 pass**; `flutter analyze`: no issues.
 - Tested with the WebSocket transport; the HTTP-polling fallback is implemented on both sides but not exercised.
 - App tested on the Android emulator only, not on a physical phone.
 - Session history is kept in ESP32 RAM (last 12 sessions) and is lost on reboot; configuration and the session counter persist in NVS.
-- The overcurrent cutoff is a **software** supervision function, not a certified protective device; the Schneider MCB remains the protection.
+- The overcurrent cutoff is a **software** supervision function, not a certified protective device; the bticino FA811C25 C25 MCB remains the protection.
 - The dev AP password is fixed in firmware (`smartcharge`); change it or disable the AP fallback for anything beyond bench testing.
 - The emulator reported the host has less RAM than recommended (16 GB); this slowed emulator boots but did not affect results.
 

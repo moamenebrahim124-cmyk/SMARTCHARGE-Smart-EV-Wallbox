@@ -158,6 +158,7 @@ struct Measurement {
   // CT_NOISE_FILTER: current below the measured noise floor (0 A used internally,
   // never reported as a measured value) and CT bias far from the boot zero.
   bool currentBelowNoiseFloor = false;
+  float currentRawA = NAN;  // v1.8.0: raw window RMS before filter / noise gate (diagnostic, never used for control)
   // Voltage channel (fw 1.7.1): why the window is / is not mains (chv::MainsReason)
   // and, when NO_AC, the noise-equivalent volts (diagnostic only, never shown as V).
   uint8_t mainsReason = 1;  // BELOW_THRESHOLD until the first window

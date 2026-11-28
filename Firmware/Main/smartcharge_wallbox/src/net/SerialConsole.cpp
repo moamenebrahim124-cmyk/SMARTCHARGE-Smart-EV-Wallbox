@@ -67,7 +67,7 @@ void SerialConsole::execute(String line) {
 
   if (cmd == "help") {
     Serial.println("commands: wifi \"<ssid>\" \"<password>\" | wifi clear | ip | status | json {...} |"
-                   " net off <s> | card add [label]|list|del <i>|clear | rfid ok|deny|diag | tft health|glitch | grid on|off | fault <CODE> on|off | clear | load <A> | meter | meter test ... | cal ? | cal v|i1 [ref] <x> | cal noise | cal thr ... | cal ct [reset] | house [sim <A>|invalid|off] [limit <A>] | uv [<stopV> <stopS> <resumeV> <resumeS>] | link | backup export | backup cfg|cal|card ... | reboot");
+                   " net off <s> | card add [label]|list|del <i>|clear | rfid ok|deny|diag | tft health|glitch | grid on|off | fault <CODE> on|off | clear | load <A> | meter | meter raw [v|i|vw] | meter test ... | cal ? | cal v|i1 [ref] <x> | cal noise | cal thr ... | cal ct [reset] | house [sim <A>|invalid|off] [limit <A>] | uv [<stopV> <stopS> <resumeV> <resumeS>] | link | backup export | backup cfg|cal|card ... | selftest sensorfault|hang|panic | cal gate [<k> <hyst>|default] | reboot");
   } else if (cmd == "wifi" && n >= 2 && t[1] == "clear") {
     WifiManager::clearCredentials();
     Serial.println("OK credentials cleared, rebooting");
@@ -102,7 +102,7 @@ void SerialConsole::execute(String line) {
     } else if (t[1] == "off") {
       cloudClear();
     } else {
-      Serial.println("usage: cloud provision <https-url> <registration-key> | cloud pair | cloud status | cloud off");
+      Serial.println("usage: cloud provision <https-url or http://LAN-IP:port> <registration-key> | cloud pair | cloud status | cloud off");
     }
   } else if ((cmd == "cal" || cmd == "CAL") && n >= 2) {
     // Calibration workflow (2026-11-17, implemented in smartcharge_wallbox.ino):
@@ -183,11 +183,14 @@ void SerialConsole::execute(String line) {
     extern bool meterTest(const String&, const String&, const String&);
     if (!meterTest(a, b, c)) Serial.println("ERR usage: meter test vscale <x> | force <v|i1|i2> <mid|clip|flat> | off");
   } else if (cmd == "meter" && n >= 2 && t[1] == "raw") {
-    extern void meterRaw();
-    meterRaw();
+    extern void meterRaw(const String& ch);
+    meterRaw(n >= 3 ? t[2] : String("v"));
   } else if (cmd == "meter") {
     extern void meterReport();
     meterReport();
+  } else if (cmd == "selftest" && n >= 2) {
+    extern bool selfTest(const String&);
+    if (!selfTest(t[1])) Serial.println("ERR usage: selftest sensorfault|hang|panic");
   } else if (cmd == "reboot") {
     ESP.restart();
   } else if (cmd == "backup" && n >= 2 && t[1] == "export") {
@@ -223,8 +226,6 @@ void SerialConsole::execute(String line) {
 #else
     Serial.println("ERR no display in this build (DISPLAY_TFT=0)");
 #endif
-  } else if (!sim_) {
-    Serial.println("ERR simulation commands unavailable in real-hardware build");
   } else if (cmd == "rfid" && n >= 2 && t[1] == "diag") {
 #if RFID_BACKEND == RFID_MFRC522
     extern void requestRfidDiagnostics();
@@ -232,7 +233,9 @@ void SerialConsole::execute(String line) {
     Serial.println("OK running MFRC522 diagnostic");
 #else
     Serial.println("ERR RFID backend is SIMULATED (build with RFID_BACKEND=RFID_MFRC522)");
-#endif
+#endif  // v1.8.0: read-only, allowed in relay-live builds
+  } else if (!sim_) {
+    Serial.println("ERR simulation commands unavailable in real-hardware build");
   } else if (cmd == "wifi" && n >= 2 && t[1] == "scan") {
     const int found = WiFi.scanNetworks();
     Serial.printf("ESP32 sees %d network(s); own AP ssid=%s channel=%d txPower=%d (x0.25 dBm) clients=%d\n", found,

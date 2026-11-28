@@ -1,4 +1,5 @@
 #include "DisplayUi.h"
+#include "../util/QuietBus.h"
 
 #include <Arduino.h>
 #include <string.h>
@@ -96,7 +97,7 @@ void header() {
   tft.setTextColor(TFT_BLACK);
   tft.setTextDatum(lgfx::middle_center);
   tft.setFont(&fonts::FreeSansBold12pt7b);
-  tft.drawString("SMART EV WALLBOX", W / 2, 24);
+  tft.drawString(DEMO_MODE ? FW_PRODUCT : "SMART EV WALLBOX", W / 2, 24);  // v1.8.0 no-load build: "SMARTCHARGE v1.8.0"
 }
 
 // Status badge: filled circle with a check, cross, card or dots glyph.
@@ -247,10 +248,19 @@ bool DisplayUi::begin() {
 void DisplayUi::render(const UiModel& m) {
   if (!ready_) return;
   model_ = m;
-  healthTick(millis());
+  const uint32_t now = millis();
   const Screen s = screenFor(m);
   const bool userChanged = s == Screen::Granted && strcmp(shownUser_, m.user) != 0;
   const bool stateChanged = s == Screen::Status && (shownState_ != m.state || shownRelay_ != m.relayOn);
+  // fw 1.7.4: the TFT bus is only driven between CT measurement windows (util/QuietBus.h).
+  // Take the gate only when something is due, never wait: retried on the next loop() pass.
+  const bool screenDue = s != current_ || userChanged || stateChanged;
+  const bool stripDue = s != Screen::Boot && now - lastMeterMs_ >= 1000;
+  const bool healthDue = glitchRequested_ || reportRequested_ || (int32_t)(now - nextCheckMs_) >= 0;
+  if (!screenDue && !stripDue && !healthDue) return;
+  QuietBus::Guard quiet(quietBus(), 0);
+  if (!quiet) return;
+  healthTick(now);
   if (s == current_ && !userChanged && !stateChanged) {
     // Same screen: only refresh the live measurement line (partial redraw).
     if (s != Screen::Boot && millis() - lastMeterMs_ >= 1000) {
@@ -293,7 +303,7 @@ void DisplayUi::draw(Screen s, const UiModel& m) {
     case Screen::Granted: {
       badge(Badge::Check, kGreen);
       drawFit("Access Granted", 160, kGreen, big, mid);
-      drawFit("Charging Ready", 196, TFT_WHITE, mid, small);
+      drawFit(m.demoMode ? "Ready" : "Charging Ready", 196, TFT_WHITE, mid, small);
       if (m.user[0]) {
         char line[32];
         snprintf(line, sizeof(line), "Welcome, %s", m.user);
@@ -328,14 +338,18 @@ void DisplayUi::draw(Screen s, const UiModel& m) {
     case Screen::Status: {
       const bool fault = m.state == ChargingState::Fault;
       badge(fault ? Badge::Warn : Badge::Dots, fault ? kRed : (m.relayOn && !m.relayHwDisabled ? kGreen : kHeader));
-      drawFit(wire(m.state), 160, fault ? kRed : TFT_WHITE, big, mid);
+      // v1.8.0 no-load build: never claims charging - shows the contactor state instead.
+      const char* title = wire(m.state);
+      if (m.demoMode && !fault) title = m.relayOn ? "CONTACTOR ON" : "CONTACTOR OFF";
+      drawFit(title, 160, fault ? kRed : TFT_WHITE, big, mid);
       const char* relayText = m.relayHwDisabled ? (m.relayOn ? "Relay logic ON (HW off)" : "Relay OFF (HW off)")
                                                 : (m.relayOn ? "Relay ON" : "Relay OFF");
       drawFit(relayText, 192, m.relayHwDisabled ? kAmber : (m.relayOn ? kGreen : kGrey), mid, small);
       const auto* f9 = &fonts::FreeSans9pt7b;
       if (m.state == ChargingState::Charging) drawFit("Tap the same card to stop", 220, kGrey, f9, f9);
       else if (fault) drawFit(m.fault[0] ? m.fault : "Fault", 220, kRed, f9, f9);
-      else if (m.state == ChargingState::Completed) drawFit("Stopped - tap card to charge again", 220, kGrey, f9, f9);
+      else if (m.state == ChargingState::Completed)
+        drawFit(m.demoMode ? "Stopped - tap card to start again" : "Stopped - tap card to charge again", 220, kGrey, f9, f9);
       break;
     }
   }
@@ -350,7 +364,7 @@ void DisplayUi::drawMeterStrip(const UiModel& m) {
   char line[40], line2[40], both[80];
   char v[12], i[12], h[16];
   if (m.noAc) strcpy(v, "No AC"); else if (isnan(m.voltageV)) strcpy(v, "V --"); else snprintf(v, sizeof(v), "%.0f V", m.voltageV);
-  if (isnan(m.currentA)) strcpy(i, "I --"); else snprintf(i, sizeof(i), "%.1f A", m.currentA);
+  if (m.belowNoiseFloor) strcpy(i, "I <floor"); else if (isnan(m.currentA)) strcpy(i, "I --"); else snprintf(i, sizeof(i), "%.1f A", m.currentA);
   snprintf(line, sizeof(line), "%s   %s", v, i);
   if (isnan(m.houseA)) strcpy(h, "--"); else snprintf(h, sizeof(h), "%.1f A", m.houseA);
   if (!strcmp(m.lmState, "DISABLED")) strcpy(line2, "EV sensor only - no house CT");
@@ -374,10 +388,13 @@ void DisplayUi::drawDemoStrip(const UiModel& m) {
   char v[10], f[10], i[12];
   if (m.noAc) strcpy(v, "No AC"); else if (isnan(m.voltageV)) strcpy(v, "-- V"); else snprintf(v, sizeof(v), "%.0fV", m.voltageV);
   if (isnan(m.frequencyHz)) strcpy(f, "-- Hz"); else snprintf(f, sizeof(f), "%.1fHz", m.frequencyHz);
-  if (isnan(m.currentA)) strcpy(i, "-- A"); else snprintf(i, sizeof(i), "%.1fA%s", m.currentA, m.currentCalibrated ? "" : "*");
+  if (m.belowNoiseFloor) strcpy(i, "I<floor"); else if (isnan(m.currentA)) strcpy(i, "-- A"); else snprintf(i, sizeof(i), "%.1fA%s", m.currentA, m.currentCalibrated ? "" : "*");
   snprintf(l1, sizeof(l1), "%s  %s  %s", v, f, i);
+  // v1.8.0: no energy / cost on the no-load build (nothing is charged); "Below Noise Floor" spelled out.
   if (m.demoLeftS >= 0)
-    snprintf(l2, sizeof(l2), "%.3f kWh  %.2f EGP*  stop in %ds", m.energyKwh, m.costEgp, m.demoLeftS);
+    snprintf(l2, sizeof(l2), "Contactor ON - auto-stop in %ds", m.demoLeftS);
+  else if (m.belowNoiseFloor)
+    strcpy(l2, "Current: Below Noise Floor");
   else if (!strcmp(m.lmState, "UNAVAILABLE") || !strcmp(m.lmState, "DISABLED"))
     strcpy(l2, "LM: house CT not installed");
   else
@@ -391,7 +408,7 @@ void DisplayUi::drawDemoStrip(const UiModel& m) {
 }
 
 void DisplayUi::drawFooter(const UiModel& m) {
-  if (!m.relayHwDisabled) return;  // the DEMO build shows the normal product UI (no footer)
+  if (!m.relayHwDisabled) return;  // relay-live builds: normal product UI (no footer, owner 2026-11-28)
   const int W = tft.width(), H = tft.height();
   tft.fillRect(0, H - 26, W, 26, kAmber);
   tft.setTextColor(TFT_BLACK);

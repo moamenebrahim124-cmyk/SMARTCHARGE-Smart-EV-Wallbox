@@ -203,6 +203,15 @@ void ApiServer::routes() {
       nullptr, collectBody);
 
   // ── REST test/diagnostic API ──
+  // Raw ADC window (read-only): ?ch=i (GPIO34 CT, default) or ?ch=v (GPIO35).
+  server_.on("/api/v1/diag/raw", HTTP_GET, [this](AsyncWebServerRequest* req) {
+    if (offline(req)) return;
+    extern bool rawSnapshotJson(const String& ch, String& out);
+    const String ch = req->hasParam("ch") ? req->getParam("ch")->value() : String("i");
+    String js;
+    if (!rawSnapshotJson(ch, js)) return req->send(503, "application/json", "{\"error\":\"no snapshot\"}");
+    req->send(200, "application/json", js);
+  });
   server_.on("/api/health", HTTP_GET, [this](AsyncWebServerRequest* req) {
     if (offline(req)) return;
     JsonDocument d;

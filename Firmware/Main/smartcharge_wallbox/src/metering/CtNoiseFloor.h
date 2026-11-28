@@ -26,6 +26,22 @@
 //     is reported as BELOW_NOISE_FLOOR: used as 0 A internally (no load) but
 //     NEVER shown as a measured value (telemetry currentA = null).
 //
+// v1.8.0 — statistical deadband with hysteresis (replaces the fixed 1.5 x factor):
+//   From the boot capture of N idle windows (coil OFF, no load) the firmware keeps the
+//   mean mu, the sample standard deviation sigma and the maximum of the per-window
+//   RAW RMS (amps, before any correction). The gate compares the RAW window RMS:
+//     floor          F     = max(cutoffA, mu + k * sigma, maxIdle)         (k default 4)
+//     OFF threshold  T_off = F            (closes: a value below F is indistinguishable from idle noise)
+//     ON  threshold  T_on  = F * (1 + hysteresis)                         (default 0.20)
+//   The band sits ABOVE the noise, so idle noise can never hold the gate open.
+//   Below T_on (or, once open, below T_off) the window is BELOW_NOISE_FLOOR: 0 A / 0 W
+//   internally (no energy is accumulated), never shown as a measured value.
+//   Rationale: for approximately normal window-to-window scatter, P(idle window > mu + 4 sigma)
+//   ~ 3e-5; the maxIdle term covers non-normal tails seen during the capture itself.
+//   k and the hysteresis are configurable (serial `cal gate <k> <hyst>`, NVS sensorcal/gk, gh).
+//   The raw window RMS is preserved (telemetry sensors.detail.current.rawA); validity
+//   (flat / midpoint / clipping = saturation) and overcurrent are decided outside the gate.
+//
 // Limits: a real current below the deadband is not seen (with 2.4 A noise the
 // deadband is ~3.6 A; EV charging is 6–20 A). The measures do not fix wiring;
 // the target is still < 4 mV RMS pin noise (firmware/tools/noise_capture.py).
@@ -39,6 +55,10 @@ constexpr int kBootWindows = 20;          // ~5 s of windows at boot (coil OFF >
 constexpr float kBootNoiseMaxA = 3.0f;    // above this the boot capture is rejected
 constexpr float kDeadbandFactor = 1.5f;   // deadband = factor x noise floor (>= cut-off)
 constexpr float kBiasDriftMv = 60.0f;     // window mean vs boot offset
+constexpr float kGateSigmaDefault = 4.0f; // T_on = mu + k sigma (v1.8.0)
+constexpr float kGateHystDefault = 0.20f; // T_off = T_on (1 - hyst)
+constexpr float kGateSigmaMin = 2.0f, kGateSigmaMax = 8.0f;
+constexpr float kGateHystMin = 0.0f, kGateHystMax = 0.5f;
 
 /// Samples covering the largest whole number of mains periods within the window.
 /// tUs: sample times (µs, relative to sample 0). Returns n when the frequency is
@@ -75,11 +95,15 @@ class BootZero {
     if (state_ != ZeroState::Collecting) return;
     if (!(irmsA >= 0) || isnan(meanMv)) return;
     sumMv_ += meanMv;
+    sumI_ += irmsA;
     sumI2_ += (double)irmsA * irmsA;
     if (irmsA > maxA_) maxA_ = irmsA;
     if (++n_ < kBootWindows) return;
     offsetMv_ = (float)(sumMv_ / n_);
     noiseA_ = (float)sqrt(sumI2_ / n_);
+    meanA_ = (float)(sumI_ / n_);
+    const double var = (sumI2_ - sumI_ * sumI_ / n_) / (n_ - 1);  // sample variance
+    sigmaA_ = (float)sqrt(var > 0 ? var : 0);
     state_ = noiseA_ > kBootNoiseMaxA ? ZeroState::RejectedHigh : ZeroState::Ok;
   }
   ZeroState state() const { return state_; }
@@ -89,14 +113,16 @@ class BootZero {
   float noiseA() const { return ok() ? noiseA_ : 0.0f; }
   float capturedNoiseA() const { return noiseA_; }
   float maxWindowA() const { return maxA_; }
+  float meanA() const { return meanA_; }    // mean of the idle window RMS (A)
+  float sigmaA() const { return sigmaA_; }  // sample std-dev of the idle window RMS (A)
   int windows() const { return n_; }
   bool biasDrift(float meanMv) const { return ok() && fabsf(meanMv - offsetMv_) > kBiasDriftMv; }
 
  private:
   ZeroState state_ = ZeroState::Collecting;
   int n_ = 0;
-  double sumMv_ = 0, sumI2_ = 0;
-  float offsetMv_ = NAN, noiseA_ = NAN, maxA_ = 0;
+  double sumMv_ = 0, sumI_ = 0, sumI2_ = 0;
+  float offsetMv_ = NAN, noiseA_ = NAN, maxA_ = 0, meanA_ = NAN, sigmaA_ = NAN;
 };
 
 inline float deadbandA(float noiseA, float cutoffA) { return fmaxf(cutoffA, kDeadbandFactor * noiseA); }
@@ -114,5 +140,41 @@ inline Corrected correct(float irmsA, float noiseA, float cutoffA) {
   if (c < deadbandA(n, cutoffA)) return {0.0f, true};
   return {c, false};
 }
+
+/// v1.8.0 noise floor F from idle statistics (see header) = OFF threshold. Without a valid capture: cutoffA.
+inline float gateFloorA(float meanA, float sigmaA, float maxIdleA, float k, float cutoffA) {
+  float t = cutoffA;
+  if (meanA >= 0 && sigmaA >= 0) t = fmaxf(t, meanA + k * sigmaA);
+  if (maxIdleA >= 0) t = fmaxf(t, maxIdleA);
+  return t;
+}
+
+/// Hysteresis gate on the RAW window RMS. Closed = BELOW_NOISE_FLOOR.
+class NoiseGate {
+ public:
+  /// floorA = statistical floor F (OFF threshold); ON threshold = F * (1 + hyst).
+  void configure(float floorA, float hyst) {
+    offA_ = floorA > 0 ? floorA : 0;
+    hyst_ = fminf(fmaxf(hyst, kGateHystMin), kGateHystMax);
+  }
+  /// Returns the value to use: 0 when below the floor, else the quadrature-corrected RMS.
+  Corrected apply(float rawA, float noiseA) {
+    if (!(rawA >= 0)) { open_ = false; return {0.0f, true}; }
+    const float thr = open_ ? offA() : onA();
+    open_ = rawA >= thr && rawA > 0;
+    if (!open_) return {0.0f, true};
+    const float n = noiseA > 0 ? noiseA : 0.0f;
+    return {sqrtf(fmaxf(0.0f, rawA * rawA - n * n)), false};
+  }
+  void reset() { open_ = false; }
+  bool open() const { return open_; }
+  float onA() const { return offA_ * (1.0f + hyst_); }
+  float offA() const { return offA_; }
+  float hyst() const { return hyst_; }
+
+ private:
+  float offA_ = 0, hyst_ = kGateHystDefault;
+  bool open_ = false;
+};
 
 }  // namespace ctnf

@@ -1,0 +1,173 @@
+
+<!-- ===================================================== CHAPTER 7 -->
+<h1 id="ch7"><span class="num">7</span>Communication and Backend</h1>
+
+<h2 id="s7-1">7.1 Communication paths</h2>
+<p>The box offers three ways in, with deliberately different authority:</p>
+<table>
+<thead><tr><th style="width:30mm">Path</th><th>Transport</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td><b>Local network</b></td><td>Wi-Fi station mode on the home network (fallback: the box’s own access point <code>SmartCharge-WB001</code>, mDNS name <code>smartcharge</code>). WebSocket <code>ws://&lt;box&gt;/ws</code> and REST <code>http://&lt;box&gt;/api/*</code> on port 80.</td><td>App on the same network: live telemetry at 2&nbsp;Hz, events, RFID results, commands with acknowledgements.</td></tr>
+<tr><td><b>Internet (cloud relay)</b></td><td>Outbound HTTPS from the ESP32 to the backend; the app talks to the same backend over HTTPS.</td><td>Monitoring and control from any network (mobile data, other Wi-Fi); telemetry history; Mission Control and AI.</td></tr>
+<tr><td><b>Serial console</b></td><td>USB, 115200&nbsp;baud</td><td>Service, provisioning, calibration, diagnostics. Treated as local.</td></tr>
+</tbody></table>
+
+<h2 id="s7-2">7.2 Protocol v1</h2>
+<p>All paths use the same JSON vocabulary (protocol version 1), defined once in the firmware (<code>Protocol.*</code>) and mirrored by the app codec. Frame types:</p>
+<table class="small">
+<thead><tr><th style="width:24mm">Frame</th><th>Direction</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>hello</code></td><td>box → app</td><td>Device identity, firmware and protocol version, configuration, capabilities; sent when the app connects</td></tr>
+<tr><td><code>telemetry</code></td><td>box → app (2&nbsp;Hz)</td><td>Sequence number, state, contactor, RFID state, faults, per-channel sensor states, measurements (null when invalid), session summary, link state, hardware sources (measurement, contactor, relay mode, relay output, interlock reason, voltage sensor), anomaly status</td></tr>
+<tr><td><code>cmd</code> / <code>ack</code></td><td>app → box / box → app</td><td>Command with client-generated ID and arguments; acknowledgement with <code>ok</code> or a rejection reason</td></tr>
+<tr><td><code>event</code>, <code>rfid</code></td><td>box → app</td><td>Event-log entries (severity, kind, message); card results (accepted user, masked UID, denied, reader error)</td></tr>
+<tr><td><code>sync</code></td><td>box → app/cloud</td><td>Data buffered during a communication outage, delivered once on reconnection</td></tr>
+</tbody></table>
+<p><b>Commands:</b> <code>REQUEST_AUTHORIZATION</code>, <code>CANCEL_AUTHORIZATION</code>, <code>START_CHARGING</code> (requires <code>authId</code>), <code>STOP_CHARGING</code>, <code>PAUSE_CHARGING</code>, <code>RESUME_CHARGING</code>, <code>CLEAR_FAULTS</code>, <code>SET_CONFIG</code>, and the read commands <code>GET_STATUS</code>, <code>GET_MEASUREMENTS</code>, <code>GET_SESSIONS</code>, <code>GET_SESSION</code>, <code>GET_EVENTS</code>. Every command ID is remembered (32 most recent); a replayed ID is rejected as <code>DUPLICATE</code>. Rejections carry one of 15 named reasons, for example <code>NOT_AUTHORIZED</code>, <code>GRID_UNAVAILABLE</code>, <code>SENSOR_FAULT</code>, <code>ACTIVE_FAULT</code>, <code>STALE_AUTHORIZATION</code>, <code>UNDERVOLTAGE</code>, <code>OFFLINE</code>, <code>MIN_SWITCH_INTERVAL</code>.</p>
+
+<h2 id="s7-3">7.3 Cloud relay</h2>
+<p>The backend is a single HTTPS service that relays between the app and the box. The ESP32 only makes <b>outbound</b> requests, so no port has to be opened on the home router.</p>
+<ol>
+<li><b>Registration</b> (once, over the serial console): the ESP32 generates its own random device secret and registers with the backend using a registration key. The backend stores only the SHA-256 hash of the secret.</li>
+<li><b>Pairing</b>: on request the box shows an 8-digit pairing code on the TFT, valid 10&nbsp;minutes and single-use. The user enters it in the app; the backend issues an app token bound to that one device (stored as a hash). After 10 failed pairing attempts from one IP address within 10&nbsp;minutes further attempts are refused.</li>
+<li><b>Synchronisation</b>: the cloud task posts the latest telemetry and the acknowledgements of executed commands to <code>POST /api/device/sync</code>. The response contains pending commands (at most 5) and the next poll interval: 1.5&nbsp;s while an app is watching (an app request marks the device as watched for 30&nbsp;s), otherwise 10&nbsp;s; failures back off up to 30&nbsp;s.</li>
+<li><b>Commands from the app</b>: <code>POST /api/app/command</code> with a client ID from an allow-list of 12 command names; a duplicate ID is rejected (HTTP 409); commands expire after 15&nbsp;s; the device re-validates each one with exactly the same state machine as a local command and acknowledges the result.</li>
+<li><b>Transport security</b>: TLS; the ESP32 trusts only a pinned set of root certificates (Amazon Root CA 1–4 and Starfield G2), and secrets are compared in constant time on the server.</li>
+</ol>
+
+<figure>
+<svg viewBox="0 0 760 290" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="9.6">
+<defs><marker id="sq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<g font-weight="700" font-size="10.5" text-anchor="middle"><text x="90" y="20">User / app</text><text x="300" y="20">Backend</text><text x="500" y="20">ESP32 (CloudLink)</text><text x="680" y="20">Contactor</text></g>
+<g stroke="#999" stroke-dasharray="3 3"><line x1="90" y1="28" x2="90" y2="262"/><line x1="300" y1="28" x2="300" y2="262"/><line x1="500" y1="28" x2="500" y2="262"/><line x1="680" y1="28" x2="680" y2="262"/></g>
+<g stroke="#333" stroke-width="1.2" marker-end="url(#sq)">
+<line x1="90" y1="48" x2="298" y2="48"/><line x1="300" y1="78" x2="92" y2="78"/>
+<line x1="500" y1="104" x2="302" y2="104"/><line x1="300" y1="126" x2="498" y2="126"/>
+<line x1="500" y1="160" x2="678" y2="160"/>
+<line x1="500" y1="196" x2="302" y2="196"/>
+<line x1="90" y1="226" x2="298" y2="226"/><line x1="300" y1="252" x2="92" y2="252"/>
+</g>
+<g>
+<text x="96" y="44">POST /api/app/command {id, STOP_CHARGING}</text>
+<text x="96" y="74">200 {status: pending} — stored, expires in 15 s</text>
+<text x="306" y="100">POST /api/device/sync {telemetry, acks}</text>
+<text x="306" y="122">200 {commands: [STOP], pollMs: 1500}</text>
+<text x="506" y="140">re-validate (same as local)</text>
+<text x="506" y="156">endSession → coil OFF</text>
+<text x="306" y="192">next sync: ack {ok: true}, state COMPLETED</text>
+<text x="96" y="222">GET /api/app/command?id=…</text>
+<text x="96" y="248">200 {status: ok} · app shows new state</text>
+</g>
+<text x="20" y="280" fill="#444">Typical end-to-end time is a few seconds, dominated by the poll interval; the device never trusts the backend’s view of its own state.</text>
+</svg>
+<figcaption>Figure 7.1 — Remote STOP through the cloud relay.</figcaption>
+</figure>
+
+<h2 id="s7-4">7.4 Backend platform and data model</h2>
+<p>The backend runs as a <b>Neon Function</b> (Node.js) with a <b>Neon Postgres</b> database in the same project. It uses no web framework: the entry point <code>index.mjs</code> exports a web-standard <code>fetch(Request) → Response</code> handler, and a small router (<code>lib/router.js</code>) maps method and path to handler functions. Request bodies larger than 256&nbsp;KB are refused, responses are JSON with <code>no-store</code> caching and HSTS. The database has 11 tables:</p>
+<table class="small">
+<thead><tr><th style="width:38mm">Table</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>devices</code></td><td>Device ID, secret hash, last-seen time, boot ID, latest telemetry frame (JSON), watch flag</td></tr>
+<tr><td><code>pair_codes</code>, <code>app_tokens</code>, <code>pair_failures</code></td><td>Hashed pairing codes (10&nbsp;min), hashed app tokens bound to one device (revocable), failed pairing attempts per IP</td></tr>
+<tr><td><code>commands</code></td><td>Command queue: ID, command, arguments, expiry, status (pending / delivered / ok / rejected / expired), reason</td></tr>
+<tr><td><code>telemetry_samples</code></td><td>History: one sample per minute plus every state change, 7-day retention, with a provenance column (REAL / UNVERIFIED / SIMULATED / UNKNOWN)</td></tr>
+<tr><td><code>device_events</code></td><td>State changes and fault changes</td></tr>
+<tr><td><code>device_profiles</code></td><td>User-entered vehicle, tariff and charging-window data</td></tr>
+<tr><td><code>missions</code>, <code>action_proposals</code>, <code>audit_log</code></td><td>Charging missions and their simulated plans; STOP/PAUSE proposals awaiting user decision; append-only audit of every agent and user action</td></tr>
+</tbody></table>
+
+<h2 id="s7-5">7.5 Offline behaviour</h2>
+<p>A charging session belongs to the box, not to the network. The communication-loss policy (<code>CommLink.h</code>) therefore separates the <i>session</i> from the <i>remote channels</i>:</p>
+<ul>
+<li><b>OFFLINE</b> is declared when every control channel that has been in use (local app and cloud) has been down for 15&nbsp;s. Loss of the backend while the app is still connected locally is not OFFLINE, and neither is a phone away from home while the cloud link is up.</li>
+<li>While OFFLINE, <b>the session continues locally</b> with all local supervision active, and the TFT shows “OFFLINE – charging continues”. Remote START, RESUME and configuration commands are rejected with <code>OFFLINE</code>; read commands are allowed. <b>STOP is always accepted</b>, from every source, because it only moves the box to the safe state. The RFID card and the serial console always work.</li>
+<li>Telemetry is buffered in RAM: 120 samples of 16&nbsp;bytes (1,920&nbsp;B), one every 15&nbsp;s, i.e. 30&nbsp;minutes at full resolution; longer outages are decimated so that the whole outage remains covered. Ended sessions and events stay in their RAM rings.</li>
+<li>On reconnection the state is <b>RECONNECTED</b>: the buffer is delivered (cloud sync or app <code>sync</code> frame), then the state returns to <b>ONLINE</b> and remote commands are enabled again. The backend inserts the buffered samples into the history with their original timestamps.</li>
+<li>The app marks its data as OFFLINE or STALE; the backend classifies telemetry as LIVE when the last sync is younger than 25&nbsp;s, otherwise STALE or OFFLINE.</li>
+</ul>
+
+<div class="why">
+<div class="t">DECISION — Wi-Fi with an outbound HTTPS relay</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>Wi-Fi is built into the ESP32 and present in every target household; no extra module, SIM card or subscription.</li>
+<li>Outbound HTTPS polling crosses home NAT routers and firewalls without configuration, and uses standard TLS.</li>
+<li>Polling (1.5&nbsp;s when watched, 10&nbsp;s otherwise) is simple, robust against connection drops and inexpensive on a serverless platform.</li>
+<li>The local WebSocket keeps full functionality without Internet.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Bluetooth LE:</b> only within ≈ 10&nbsp;m; no remote access.</li>
+<li><b>GSM/LTE module:</b> recurring cost, extra power supply design, antenna in a metal enclosure.</li>
+<li><b>Ethernet:</b> needs a cable to the garage; extra module.</li>
+<li><b>LoRa:</b> needs a gateway; data rate too low for live telemetry.</li>
+<li><b>Port forwarding to the ESP32:</b> exposes the device directly to the Internet.</li>
+<li><b>MQTT broker:</b> an additional always-on service to operate and secure; the request/acknowledge pattern here maps naturally onto HTTPS.</li>
+</ul></div>
+</div></div>
+
+<div class="why">
+<div class="t">DECISION — A session continues locally when the network is lost</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>The network is not part of the safety chain; all supervision runs on the box.</li>
+<li>Home Wi-Fi interruptions are frequent; stopping on every interruption would make overnight charging unreliable.</li>
+<li>Refusing remote mutating commands while offline prevents stale commands from acting on an unknown state, while STOP stays available everywhere.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Stop on link loss:</b> couples charging availability to the router and the Internet provider without a safety benefit.</li>
+<li><b>Accept all commands after reconnection immediately:</b> the app would act on data that is up to 30&nbsp;minutes old before the buffer is synchronised.</li>
+</ul></div>
+</div></div>
+
+<h2 id="s7-6">7.6 Laptop demo backend (firmware 1.7.2)</h2>
+<p>For a live demonstration without depending on venue Internet, the same backend code runs on a laptop: <code>start_demo.bat</code> starts <code>cloud/scripts/demo_server.mjs</code>, which listens on the local Wi-Fi (port 8787), keeps its database in <code>demo_data/demo_db.json</code> (saved every 5&nbsp;s and on exit, restored on restart) and prints the laptop's address. ESP32, laptop and phone join the same Wi-Fi; <code>firmware/tools/provision_demo.py</code> points the box at the laptop over USB and requests a pairing code.</p>
+<p>Plain <code>http://</code> is accepted <b>only</b> to a private LAN address (10.x, 172.16–31.x, 192.168.x) — in the firmware (<code>net/LanUrl.h</code>, host suite <code>test_lan_url</code>, 17 checks) and in the app; every other backend must use HTTPS with the pinned root certificates. The AI key is read only from an environment variable; without a key or without Internet the backend starts with <b>AI OFFLINE</b> and the app answers with its clearly marked Offline AI. Pairing, telemetry, history and STOP/PAUSE work fully offline.</p>
+
+<!-- ===================================================== CHAPTER 8 -->
+<h1 id="ch8"><span class="num">8</span>Mobile Application</h1>
+
+<h2 id="s8-1">8.1 Technology and connection modes</h2>
+<p>The app (SmartCharge 1.7.0+9) is written in Flutter (Dart), targets Android first, uses Material&nbsp;3 with light and dark themes and phone and tablet layouts, and starts in <b>Arabic</b> (right-to-left) with English selectable in Settings. It connects to the wallbox in one of three modes:</p>
+<table>
+<thead><tr><th style="width:30mm">Mode</th><th>How</th><th>Authority</th></tr></thead>
+<tbody>
+<tr><td>Local</td><td>WebSocket and REST to the box on the same Wi-Fi network (or its access point)</td><td>Real commands, validated by the box</td></tr>
+<tr><td>Internet</td><td>HTTPS to the backend after pairing with the 8-digit code</td><td>Real commands through the relay, validated by the box</td></tr>
+<tr><td>Simulation</td><td>A virtual wallbox inside the app; every frame carries <code>origin: SIM</code></td><td>No path to hardware; a permanent “SIMULATION MODE — NO REAL HARDWARE CONTROL” banner</td></tr>
+</tbody></table>
+<p>Commands that can change the real box pass through one gate in the app (<code>PhysicalCommandGate</code>); commands of simulated origin are rejected there. The assistant and the Digital-Twin live run hold a reference only to the virtual wallbox, which is enforced by isolation tests.</p>
+
+<h2 id="s8-2">8.2 Screens</h2>
+<table class="small">
+<thead><tr><th style="width:34mm">Screen</th><th>What it shows and allows</th></tr></thead>
+<tbody>
+<tr><td><b>Charging</b> (start tab)</td><td>Charging state, contactor, live voltage, current, power, energy and cost of the running session; start and stop actions (start sheet explains that a card tap at the box is required); system notices for link state (OFFLINE, STALE), grid loss and low voltage; fault alerts with the fault name. Values that are not measured or not calibrated are shown with their label (UNCALIBRATED, SIMULATED, “≈ Approx.”), never as plain numbers.</td></tr>
+<tr><td><b>Twin</b></td><td>Digital Twin: What-If Lab (scenario inputs, deterministic result, sensitivity of the result to each input, insight cards), planner view, and a live run of a plan on the virtual wallbox with time acceleration and event injection (Chapter 9).</td></tr>
+<tr><td><b>Sessions</b> and session detail</td><td>Session history with duration, energy, average and peak power, voltage, frequency, power factor, end reason and power profile; loading, empty and error states.</td></tr>
+<tr><td><b>Cost</b></td><td>Month-to-date household and EV consumption, current tariff bracket and marginal rate, session cost, month forecast with the probability of crossing a bracket boundary, the “segment cliff” and “650&nbsp;kWh cliff” warnings, and the source of the household figure (meter readings, monthly estimate, approximate household model, or Simulator).</td></tr>
+<tr><td><b>Charger</b></td><td>Hardware view: power architecture (protection chain, contactor, relay, sensors), sensor channel states and pin statistics, calibration provenance, relay mode and interlock reason, CT model and noise cut-off.</td></tr>
+<tr><td><b>Settings</b></td><td>Connection (local / Internet pairing), wallbox configuration (current limit, energy target, CT model, under-voltage thresholds with the 190&nbsp;V rule), vehicle (usable battery capacity, charger setting), electricity tariff and tariff table (by billing month), household profile (meter type, bills, meter readings, air conditioners, water heater), bill check (computed versus actual bill per month), language, theme, notifications, Edge AI and data sources, about.</td></tr>
+<tr><td><b>Assistant</b></td><td>Conversational charging assistant (English, Arabic, Egyptian Arabic): goals are turned into deterministic plans; plans can be executed only on the virtual wallbox after an explicit approval button. Each answer is labelled “Gemini” or “Offline AI”.</td></tr>
+<tr><td><b>Mission Control</b></td><td>Backend agent chat with evidence labels, charging missions and their simulated plans, pending STOP/PAUSE proposals with Approve/Reject buttons, diagnosis findings, audit log.</td></tr>
+<tr><td><b>Edge AI</b></td><td>Read-only view of the on-device anomaly detector (source, score, class, flags, labels), the monthly consumption forecast and the data sources used.</td></tr>
+<tr><td><b>Simulator</b> and <b>Demo tour</b></td><td>Virtual wallbox with configurable house profile (public UCI household or modelled Egyptian household), events (grid sag, outage, sensor faults, house peak, welded contactor) and a guided demonstration; always labelled SIMULATED.</td></tr>
+</tbody></table>
+
+<div class="why">
+<div class="t">DECISION — Flutter, Arabic-first, with a built-in Simulator</div>
+<div class="row">
+<div class="col"><b class="h">Why this</b><ul>
+<li>One code base for Android (and potentially iOS/web) with native performance and a rich widget set for charts and RTL layouts.</li>
+<li>Arabic as default matches the users; right-to-left layout is built into Flutter.</li>
+<li>The Simulator allows every screen, fault and AI scenario to be demonstrated and tested without mains, vehicle or risk.</li>
+</ul></div>
+<div class="col"><b class="h">Why not the alternative</b><ul>
+<li><b>Native Kotlin:</b> Android only, more code for the same UI.</li>
+<li><b>Web dashboard on the ESP32:</b> limited memory for assets, no offline AI, no persistent history on the phone.</li>
+<li><b>Demonstrations on the real box only:</b> unsafe and not repeatable for fault scenarios.</li>
+</ul></div>
+</div></div>
+
+<h2 id="s8-3">8.3 Status</h2>
+<p>The application is verified by 368 automated tests (2 skipped) with no static-analysis findings, and by a visual quality capture of 120 screens (two languages × light/dark × phone/tablet) with zero layout overflows <span class="b sw">SW-VERIFIED</span>. Installation and use on a physical phone with the release package is <span class="b pd">PENDING HARDWARE TEST</span>. Arabic coverage is partial: about 60 distinct English strings remain on Arabic screens, mostly long explanatory paragraphs and technical names, and the Mission Control, Edge AI and Demo screens are largely in English.</p>

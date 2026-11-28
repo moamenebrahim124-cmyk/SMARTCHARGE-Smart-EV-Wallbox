@@ -1,12 +1,21 @@
 #include "MeasurementEngine.h"
 
 #include "../config.h"
+#include "../util/QuietBus.h"
+
+// Single quiet-bus gate (util/QuietBus.h): RFID / TFT stay off the bus while a window is sampled.
+QuietBus& quietBus() {
+  static FreeRtosQuietMutex m;
+  static QuietBus b(m);
+  return b;
+}
 
 static float gV[cfg::kWindowSamples];
 static float gI[cfg::kWindowSamples];
 static float gH[cfg::kWindowSamples];
 static uint32_t gT[cfg::kWindowSamples];
 static float gTmp[cfg::kWindowSamples];
+static MeasurementEngine::RawSnapshot gSnap;  // last published window (diagnostics)
 
 static inline float med3(float a, float b, float c) { return max(min(a, b), min(max(a, b), c)); }
 
@@ -59,6 +68,7 @@ void MeasurementEngine::begin() {
   vs_.begin();
   cs_.begin();
   if (hs_) hs_->begin();
+  snapLock_ = xSemaphoreCreateMutex();
   // Core 0 at low priority: Wi-Fi/TCP tasks (higher priority) preempt it, and
   // the 40 ms pause per window lets the idle task feed the watchdog. Sample
   // timestamps are real, so preemption only adds jitter, not frequency error.
@@ -72,6 +82,14 @@ Measurement MeasurementEngine::latest() {
   return m;
 }
 
+bool MeasurementEngine::copyRawSnapshot(RawSnapshot& out, uint32_t waitMs) {
+  if (!snapLock_ || xSemaphoreTake(snapLock_, pdMS_TO_TICKS(waitMs)) != pdTRUE) return false;
+  const bool ok = gSnap.n > 0;
+  if (ok) out = gSnap;
+  xSemaphoreGive(snapLock_);
+  return ok;
+}
+
 void MeasurementEngine::taskEntry(void* self) { static_cast<MeasurementEngine*>(self)->run(); }
 
 void MeasurementEngine::run() {
@@ -80,6 +98,7 @@ void MeasurementEngine::run() {
     vs_.beginWindow();
     cs_.beginWindow();
     if (hs_) hs_->beginWindow();
+    quietBus().beginSampling();  // waits <= 100 ms for RFID/TFT to finish; never blocks longer
     const uint32_t t0 = micros();
     uint32_t next = t0;
     for (uint32_t k = 0; k < cfg::kWindowSamples; k++) {
@@ -91,6 +110,7 @@ void MeasurementEngine::run() {
       gT[k] = t - t0;
       next += cfg::kSampleIntervalUs;
     }
+    quietBus().endSampling();
     vs_.endWindow();
     cs_.endWindow();
     if (hs_) hs_->endWindow();
@@ -103,6 +123,15 @@ void MeasurementEngine::run() {
       dropped_++;
       vTaskDelay(pdMS_TO_TICKS(10));
       continue;
+    }
+    // Diagnostics snapshot of the raw window (skipped if a reader holds it).
+    const bool snap = snapLock_ && xSemaphoreTake(snapLock_, 0) == pdTRUE;
+    if (snap) {
+      memcpy(gSnap.i, gI, sizeof(gI));
+      memcpy(gSnap.v, gV, sizeof(gV));
+      memcpy(gSnap.tUs, gT, sizeof(gT));
+      gSnap.n = cfg::kWindowSamples;
+      gSnap.window = windows_.load();
     }
     if (real) {
       despike(gV, cfg::kWindowSamples);
@@ -148,6 +177,7 @@ void MeasurementEngine::run() {
     }
     m.mainsReason = static_cast<uint8_t>(mainsWhy);
     float watts = r.activeW;
+    m.currentRawA = chv::valid(iSt) ? r.irms : NAN;  // raw window RMS, preserved before any filter / gate
     if (chv::valid(iSt)) {
       float irms = r.irms;
 #if CT_NOISE_FILTER
@@ -155,9 +185,11 @@ void MeasurementEngine::run() {
         // Boot auto-zero (coil OFF: >= 30 s minimum OFF time after any reset).
         zero_.add(iMean, r.irms);
         m.ctBiasDrift = zero_.biasDrift(iMean);
-        const ctnf::Corrected c = ctnf::correct(irms, zero_.noiseA(), iCutoffA_);
+        // v1.8.0: statistical gate with hysteresis on the RAW window RMS (CtNoiseFloor.h).
+        gate_.configure(gateFloorA(), gateHyst_);
+        const ctnf::Corrected c = gate_.apply(irms, zero_.noiseA());
         irms = c.a;
-        carFilter_.apply(irms, watts, ctnf::deadbandA(zero_.noiseA(), iCutoffA_));
+        carFilter_.apply(irms, watts, gate_.offA());
         if (!(irms > 0.0f)) watts = 0.0f;
       } else if (irms < 0.08f) {
         irms = 0.0f;
@@ -227,6 +259,12 @@ void MeasurementEngine::run() {
       }
     }
 
+    if (snap) {
+      gSnap.irmsCalcA = r.irms;
+      gSnap.vrmsCalc = r.vrms;
+      gSnap.currentA = m.currentValid ? m.currentA : NAN;
+      xSemaphoreGive(snapLock_);
+    }
     portENTER_CRITICAL(&mux_);
     latest_ = m;
     portEXIT_CRITICAL(&mux_);

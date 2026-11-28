@@ -11,7 +11,7 @@
 //     (tool calls, evidence, claim guard, proposals) can be demonstrated offline.
 //     Without a key and without --fake-model the agent answers AI_UNAVAILABLE (as in production).
 // Listens on 127.0.0.1 only. The Flutter app accepts http:// only for localhost.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { newDb } from 'pg-mem';
 
@@ -71,13 +71,47 @@ export function createFakeGemini() {
   };
 }
 
-export function startLocalServer({ port = 8787, fakeModel = false, mode = 'simulate', env = process.env } = {}) {
+const SCHEMA_SQL = [readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'),
+  readFileSync(new URL('../migrations/002_mission_control.sql', import.meta.url), 'utf8')];
+// Tables in creation order (restore order respects references).
+export const TABLES = SCHEMA_SQL.flatMap((s) => [...s.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/gi)].map((m) => m[1]));
+
+const toParam = (v) => (v instanceof Date ? v.toISOString() : v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
+
+/** Dumps every table to a JSON file (written to .tmp, then renamed). */
+export async function saveDb(query, file) {
+  const out = {};
+  for (const t of TABLES) out[t] = await query('SELECT * FROM ' + t);
+  writeFileSync(file + '.tmp', JSON.stringify(out));
+  renameSync(file + '.tmp', file);
+}
+
+/** Loads a dump written by saveDb (rows that fail to insert are counted, not fatal). */
+export async function loadDb(query, file) {
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  let rows = 0, failed = 0;
+  for (const t of TABLES) {
+    for (const r of data[t] ?? []) {
+      const cols = Object.keys(r);
+      const marks = cols.map((_, i) => '$' + (i + 1)).join(', ');
+      try {
+        await query('INSERT INTO ' + t + ' (' + cols.join(', ') + ') VALUES (' + marks + ')', cols.map((c) => toParam(r[c])));
+        rows++;
+      } catch {
+        failed++;
+      }
+    }
+  }
+  return { rows, failed };
+}
+
+export async function startLocalServer({ port = 8787, host = '127.0.0.1', fakeModel = false, mode = 'simulate', env = process.env, dataFile = null } = {}) {
   const db = newDb();
-  db.public.none(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
-  db.public.none(readFileSync(new URL('../migrations/002_mission_control.sql', import.meta.url), 'utf8'));
+  for (const sql of SCHEMA_SQL) db.public.none(sql);
   const { Pool } = db.adapters.createPg();
   const pool = new Pool();
   const query = async (text, params) => (await pool.query(text, params)).rows;
+  const restored = dataFile && existsSync(dataFile) ? await loadDb(query, dataFile) : null;
   const hasKey = Boolean(env.GEMINI_API_KEY || env.ANTHROPIC_API_KEY);
   const e = {
     ...env,
@@ -105,10 +139,17 @@ export function startLocalServer({ port = 8787, fakeModel = false, mode = 'simul
     res.writeHead(r.status, Object.fromEntries(r.headers));
     res.end(Buffer.from(await r.arrayBuffer()));
   });
-  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({
-    server, port, url: `http://127.0.0.1:${port}`, registrationKey: e.REGISTRATION_KEY,
+  let saver = null;
+  if (dataFile) saver = setInterval(() => { saveDb(query, dataFile).catch((err) => console.error('save failed:', err.message)); }, 5000);
+  return new Promise((resolve) => server.listen(port, host, () => resolve({
+    server, port, host, url: 'http://127.0.0.1:' + port, registrationKey: e.REGISTRATION_KEY, restored, query,
     model: fakeModel && !hasKey ? 'fake (scripted, offline)' : hasKey ? 'real (key from env)' : 'none (AI_UNAVAILABLE)',
-    close: () => new Promise((r) => server.close(r)),
+    save: () => (dataFile ? saveDb(query, dataFile) : Promise.resolve()),
+    close: async () => {
+      if (saver) clearInterval(saver);
+      if (dataFile) await saveDb(query, dataFile);
+      await new Promise((r) => server.close(r));
+    },
   })));
 }
 
