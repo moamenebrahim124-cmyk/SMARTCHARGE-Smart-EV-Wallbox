@@ -125,6 +125,9 @@ class RelayController {
   /// Why the coil output is LOW right now ("NONE" while energized).
   const char* blockReason() const { return wire(lock_.lastBlock()); }
   uint32_t guardTrips() const { return guardTrips_; }
+  uint32_t lastGuardTripMs() const { return lastGuardTripMs_; }
+  uint32_t lastGuardAgeMs() const { return lastGuardAgeMs_; }
+  uint32_t heartbeatMs() const { return heartbeatMs_; }
 
  private:
   static constexpr uint32_t maxOnForProfile() {
@@ -162,9 +165,13 @@ class RelayController {
   static void guardThunk(void* self) { static_cast<RelayController*>(self)->guardTick(); }
   void guardTick() {
     portENTER_CRITICAL(&mux_);
-    if (lock_.guard(millis(), heartbeatMs_)) {
+    const uint32_t now = millis();
+    const uint32_t hb = heartbeatMs_;
+    if (lock_.guard(now, hb)) {
       digitalWrite(cfg::kRelayPin, LOW);
       guardTrips_++;
+      lastGuardTripMs_ = now;          // v1.8.0: measured inside the guard, not by the caller
+      lastGuardAgeMs_ = now - hb;      // heartbeat age at the moment the pin went LOW
     }
     portEXIT_CRITICAL(&mux_);
   }
@@ -177,6 +184,7 @@ class RelayController {
   CoilInputs in_;
   volatile uint32_t heartbeatMs_ = 0;
   volatile uint32_t guardTrips_ = 0;
+  volatile uint32_t lastGuardTripMs_ = 0, lastGuardAgeMs_ = 0;
   bool guardMissing_ = false;
   uint32_t onSinceMs_ = 0;
 };

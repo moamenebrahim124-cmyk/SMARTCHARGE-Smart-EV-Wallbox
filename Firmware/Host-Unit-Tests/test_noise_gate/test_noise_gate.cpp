@@ -164,7 +164,7 @@ int main() {
                 (unsigned)cfg::kMeasurementStaleMs, (unsigned)cfg::kCoilGuardPeriodMs);
     CHECK(debounce + loopMax <= 2000);
     CHECK(cfg::kMeasurementStaleMs + cfg::kCoilGuardPeriodMs <= 2000);
-    CHECK(cfg::kCoilHeartbeatMs + cfg::kCoilGuardPeriodMs <= 2100);  // loop hang: guard drop
+    CHECK(cfg::kCoilHeartbeatMs + cfg::kCoilGuardPeriodMs < 2000);  // loop hang: guard drop (v1.8.0: < 2000 ms)
   });
 
   test("coil interlock: a stale measurement drops the coil at kMeasurementStaleMs", [] {
@@ -185,6 +185,72 @@ int main() {
     in.nowMs = in.heartbeatMs = 1000 + cfg::kMeasurementStaleMs + 1;
     lock.evaluate(in);
     CHECK(!lock.outputOn());
+  });
+
+  test("adaptive floor: boot capture of 20 windows, then the gate floor = max(mean + 4 sigma, max)", [] {
+    ctnf::AdaptiveFloor f;
+    CHECK(f.floorA(4) == ctnf::kGateMaxA);  // before any capture: the 1.0 A cap (never higher)
+    for (int w = 0; w < ctnf::kBootWindows; w++) f.window(0.10f + 0.01f * (w % 3), true, 1000 + 200 * w);
+    CHECK(f.stats().valid && f.stats().fromBoot && f.stats().captures == 1);
+    CHECK(f.floorA(4) <= ctnf::kGateMaxA);
+    CHECK(f.floorA(4) >= f.stats().maxA);
+    CHECK(!f.calibrationRequired(4));
+  });
+
+  test("adaptive floor: re-captured after 60 s idle with the coil OFF (closed enclosure, no reboot)", [] {
+    ctnf::AdaptiveFloor f;
+    uint32_t t = 0;
+    for (int w = 0; w < ctnf::kBootWindows; w++, t += 200) f.window(0.10f, true, t);
+    const float before = f.floorA(4);
+    // enclosure closed: noise rises to ~0.4 A; idle for 60 s, then 20 windows are re-captured
+    for (int w = 0; w < 400; w++, t += 200) f.window(0.40f + 0.02f * (w % 2), true, t);
+    CHECK(f.stats().captures == 2);
+    CHECK(!f.stats().fromBoot);
+    CHECK(f.floorA(4) > before);
+    CHECK(f.floorA(4) >= 0.42f && f.floorA(4) <= ctnf::kGateMaxA);
+  });
+
+  test("adaptive floor: a session (coil ON) never feeds the floor; an interrupted capture is discarded", [] {
+    ctnf::AdaptiveFloor f;
+    uint32_t t = 0;
+    for (int w = 0; w < ctnf::kBootWindows; w++, t += 200) f.window(0.10f, true, t);
+    for (int w = 0; w < 305; w++, t += 200) f.window(0.10f, true, t);  // 61 s idle -> capture starts
+    for (int w = 0; w < 5; w++, t += 200) f.window(0.10f, true, t);    // part of a capture
+    for (int w = 0; w < 300; w++, t += 200) f.window(16.0f, false, t);  // session: 16 A load
+    CHECK(f.stats().captures == 1);  // nothing committed from the session
+    CHECK(f.floorA(4) < 0.2f);
+  });
+
+  test("adaptive floor: periodic re-capture every 10 min while idle", [] {
+    ctnf::AdaptiveFloor f;
+    uint32_t t = 0;
+    for (int w = 0; w < ctnf::kBootWindows; w++, t += 200) f.window(0.10f, true, t);
+    for (int w = 0; w < 5 * (60 + 600 + 60); w++, t += 200) f.window(0.10f, true, t);  // 12 min idle
+    CHECK(f.stats().captures == 3);  // boot + after 60 s + 10 min later
+  });
+
+  test("adaptive floor above 1.0 A: gate capped at 1.0 A and 'calibration required'", [] {
+    ctnf::AdaptiveFloor f;
+    for (int w = 0; w < ctnf::kBootWindows; w++) f.window(1.30f + 0.05f * (w % 2), true, 200 * w);
+    CHECK(f.calibrationRequired(4));
+    CHECK(f.floorA(4) == ctnf::kGateMaxA);
+    CHECK(ctnf::gateOnCapped(f.floorA(4), 0.2f) == ctnf::kGateMaxA);
+    ctnf::NoiseGate g;
+    g.setCap(ctnf::kGateMaxA);
+    g.configure(f.floorA(4), 0.2f);
+    CHECK(g.onA() <= ctnf::kGateMaxA);
+    CHECK(!g.apply(1.2f, 0).belowFloor);  // a 1.2 A reading is NOT hidden by the cap
+  });
+
+  test("gate never exceeds 1.0 A for any floor / hysteresis", [] {
+    for (float fl = 0.0f; fl < 3.0f; fl += 0.05f)
+      for (float h = 0.0f; h <= 0.5f; h += 0.1f) {
+        ctnf::NoiseGate g;
+        g.setCap(ctnf::kGateMaxA);
+        g.configure(fminf(fl, ctnf::kGateMaxA), h);
+        CHECK(g.onA() <= ctnf::kGateMaxA + 1e-6f);
+        CHECK(g.offA() <= ctnf::kGateMaxA + 1e-6f);
+      }
   });
 
   std::printf("\n%d checks, %d failures\n", checks, failures);

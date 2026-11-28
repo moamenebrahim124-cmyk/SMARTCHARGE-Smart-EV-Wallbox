@@ -187,4 +187,29 @@ void main() {
     expect(Esp32Codec.telemetry(f({'demo': true}), receivedAt: now).status.demoMode, isTrue);
     expect(Esp32Codec.telemetry(f({}), receivedAt: now).status.demoMode, isFalse);
   });
+  test('fw v1.8.0 CT: below the gate the app gets 0.0 A; idle floor > 1.0 A -> "Calibration required"', () {
+    Map<String, dynamic> f(Map<String, dynamic> meas, Map<String, dynamic> cur) => {
+          'v': 1,
+          'type': 'telemetry',
+          'device': {'id': 'WB-001', 'fw': '1.8.0'},
+          'charging': {'state': 'IDLE', 'contactor': 'OPEN'},
+          'measurements': meas,
+          'sensors': {
+            'current': 'OK',
+            'detail': {'current': cur},
+          },
+        };
+    final below = Esp32Codec.telemetry(
+        f({'voltageV': 228.0, 'currentA': 0.0, 'powerW': 0.0, 'currentBelowNoiseFloor': true},
+            {'state': 'BELOW_NOISE_FLOOR', 'rawA': 0.62, 'filteredA': 0.08, 'calibrationRequired': false}),
+        receivedAt: now);
+    expect(below.measurements.current, 0.0);
+    expect(below.status.sensors?.current?.calibrationRequired, isFalse);
+    final cal = Esp32Codec.telemetry(
+        f({'voltageV': 228.0, 'currentA': null, 'currentCalibrationRequired': true},
+            {'state': 'OK', 'calibrationRequired': true}),
+        receivedAt: now);
+    expect(cal.measurements.current, isNull);
+    expect(cal.status.sensors?.current?.calibrationRequired, isTrue);
+  });
 }

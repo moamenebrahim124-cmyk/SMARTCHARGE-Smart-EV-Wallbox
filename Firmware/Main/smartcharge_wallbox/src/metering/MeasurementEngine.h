@@ -14,6 +14,7 @@
 #include "../types.h"
 #include "ChannelValidity.h"
 #include "CtNoiseFloor.h"
+#include "HarmonicRms.h"
 #include "PowerCalculator.h"
 
 class MeasurementEngine {
@@ -40,18 +41,25 @@ class MeasurementEngine {
   ctnf::ZeroState zeroState() const { return zero_.state(); }
   float zeroOffsetMv() const { return zero_.offsetMv(); }
   float noiseFloorA() const { return zero_.capturedNoiseA(); }
-  // v1.8.0 statistical gate: floor F = max(cut-off, mu + k sigma, max idle) from the boot capture
-  // = OFF threshold; ON threshold = F (1 + hyst).
+  // v1.8.0 adaptive gate on the 50 Hz-filtered current (CtNoiseFloor.h AdaptiveFloor):
+  // floor F = max(mean + k sigma, max idle, 0.05 A) from the latest idle capture = OFF threshold,
+  // ON threshold = F (1 + hyst); both capped at 1.0 A (calibrationRequired() when F > 1.0 A).
   float deadbandA() const { return gateFloorA(); }
-  float gateFloorA() const {
-    return zero_.ok() ? ctnf::gateFloorA(zero_.meanA(), zero_.sigmaA(), zero_.maxWindowA(), gateK_, iCutoffA_) : iCutoffA_;
-  }
-  float gateOnA() const { return gateFloorA() * (1.0f + gateHyst_); }
+  float gateFloorA() const { return floorStats().valid ? ctnf::fminf_floor(floorStats(), gateK_) : ctnf::kGateMaxA; }
+  float gateOnA() const { return ctnf::gateOnCapped(gateFloorA(), gateHyst_); }
   float gateOffA() const { return gateFloorA(); }
-  float idleMeanA() const { return zero_.meanA(); }
-  float idleSigmaA() const { return zero_.sigmaA(); }
-  float idleMaxA() const { return zero_.maxWindowA(); }
-  int idleWindows() const { return zero_.windows(); }
+  float idleMeanA() const { return floorStats().meanA; }
+  float idleSigmaA() const { return floorStats().sigmaA; }
+  float idleMaxA() const { return floorStats().maxA; }
+  int idleWindows() const { return floorStats().valid ? ctnf::kBootWindows : 0; }
+  ctnf::FloorStats floorStats() const {
+    portENTER_CRITICAL(&mux_);
+    const ctnf::FloorStats f = floorPub_;
+    portEXIT_CRITICAL(&mux_);
+    return f;
+  }
+  /// Coil OFF and no session (set by loop()); the floor is re-captured only then.
+  void setIdleOff(bool idle) { idleOff_.store(idle); }
   void setGate(float k, float hyst) { gateK_ = k; gateHyst_ = hyst; }
   float gateK() const { return gateK_; }
   float gateHyst() const { return gateHyst_; }
@@ -89,7 +97,7 @@ class MeasurementEngine {
   CurrentSensor& cs_;
   CurrentSensor* hs_;
   CtFilter carFilter_, houseFilter_;
-  portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
+  mutable portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
   Measurement latest_;
   std::atomic<uint32_t> windows_{0};
   std::atomic<uint32_t> dropped_{0};
@@ -97,6 +105,9 @@ class MeasurementEngine {
   chv::Debounce vDeb_, iDeb_;
   ctnf::BootZero zero_;          // CT_NOISE_FILTER only
   ctnf::NoiseGate gate_;         // CT_NOISE_FILTER only (v1.8.0)
+  ctnf::AdaptiveFloor floor_;    // CT_NOISE_FILTER only (v1.8.0): metering task
+  ctnf::FloorStats floorPub_;    // published copy (mux_)
+  std::atomic<bool> idleOff_{false};
   volatile float gateK_ = ctnf::kGateSigmaDefault;
   volatile float gateHyst_ = ctnf::kGateHystDefault;
   float lastFreqHz_ = 50.0f;     // whole-cycle window length (CT_NOISE_FILTER)

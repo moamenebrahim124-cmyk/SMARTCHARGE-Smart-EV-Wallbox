@@ -764,12 +764,14 @@ void WallboxController::supervise(uint32_t now) {
   // Welded contactor: current while the contactor is commanded OPEN. The relay
   // is already off; the fault blocks START and asks for inspection (latched).
   const float weldThr = WeldedDetector::effectiveThreshold(cfg::kWeldedCurrentA, meter_.currentCutoffA());
-  if (welded_.update(now, contactor_.commanded(), m_.currentValid, m_.currentA, weldThr) &&
+  // v1.8.0: fault detection on the RAW path (broadband window RMS), never on the filtered / gated value.
+  const float iFault = isnan(m_.currentRawA) ? m_.currentA : m_.currentRawA;
+  if (welded_.update(now, contactor_.commanded(), m_.currentValid, iFault, weldThr) &&
       !(faults_ & F_CONTACTOR_WELDED)) {
     contactor_.command(false);
     log("FAULT_RAISED", Severity::Critical,
         "%.1f A for %lu s with the contactor commanded OPEN: possible welded contactor. Switch off the RCCB and inspect.",
-        m_.currentA, (unsigned long)(cfg::kWeldedRaiseMs / 1000));
+        iFault, (unsigned long)(cfg::kWeldedRaiseMs / 1000));
     setFault(F_CONTACTOR_WELDED, true);
   }
 
@@ -792,9 +794,11 @@ void WallboxController::supervise(uint32_t now) {
     return;
   }
   const float i = isnan(m_.currentA) ? 0 : m_.currentA;
+  // v1.8.0: overcurrent on the RAW broadband RMS (>= the filtered value; never hidden by the gate).
+  const float iRaw = isnan(m_.currentRawA) ? i : m_.currentRawA;
 
   // Software overcurrent cutoff (NOT a certified protective device).
-  if (i > cfg_.currentLimitA + cfg::kOvercurrentMarginA) {
+  if (iRaw > cfg_.currentLimitA + cfg::kOvercurrentMarginA) {
     if (!overcurrentSinceMs_) overcurrentSinceMs_ = now;
     if (now - overcurrentSinceMs_ > cfg::kOvercurrentTripMs) {
       setFault(F_OVERCURRENT, true);

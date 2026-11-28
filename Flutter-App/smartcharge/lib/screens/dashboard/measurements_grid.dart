@@ -33,6 +33,7 @@ class MeasurementsGrid extends StatelessWidget {
     String unavailableFor(SensorChannelInfo? ch) {
       if (!live) return 'Device offline';
       if (ch == null) return 'No reading';
+      if (ch.calibrationRequired) return 'Calibration required';
       return ch.kind == ReadingKind.disconnected
           ? 'Sensor likely disconnected (${ch.state.wire})'
           : 'Sensor reading invalid (${ch.state.wire})';

@@ -141,10 +141,15 @@ void telemetry(JsonDocument& doc, const WallboxController& wb, uint32_t seq, con
 
   JsonObject mm = doc["measurements"].to<JsonObject>();
   setNum(mm, "voltageV", m.voltageV, 1);
-  // CT_NOISE_FILTER: a reading below the measured noise floor is never shown as a value.
-  if (m.currentBelowNoiseFloor) {
+  // v1.8.0: below the noise gate the value is 0.0 A / 0 W (the flag stays for diagnostics);
+  // an idle floor above 1.0 A is reported as "calibration required" (currentA null), never hidden.
+  if (m.currentCalRequired) {
     mm["currentA"] = nullptr;
-    mm["powerW"] = nullptr;
+    setNum(mm, "powerW", m.powerW, 1);
+    mm["currentCalibrationRequired"] = true;
+  } else if (m.currentBelowNoiseFloor) {
+    mm["currentA"] = 0.0f;
+    mm["powerW"] = 0.0f;
     mm["currentBelowNoiseFloor"] = true;
   } else {
     setNum(mm, "currentA", m.currentA, 2);

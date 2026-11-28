@@ -168,13 +168,148 @@ class NoiseGate {
   }
   void reset() { open_ = false; }
   bool open() const { return open_; }
-  float onA() const { return offA_ * (1.0f + hyst_); }
+  float onA() const { return fminf(offA_ * (1.0f + hyst_), capA_); }
+  void setCap(float capA) { capA_ = capA > 0 ? capA : 1e9f; }
   float offA() const { return offA_; }
   float hyst() const { return hyst_; }
 
  private:
-  float offA_ = 0, hyst_ = kGateHystDefault;
+  float offA_ = 0, hyst_ = kGateHystDefault, capA_ = 1e9f;
   bool open_ = false;
 };
+
+// ── v1.8.0 adaptive floor on the 50 Hz-filtered current (metering/HarmonicRms.h) ──
+// Boot capture: the first kBootWindows windows (coil OFF >= 30 s after any reset).
+// Re-capture: whenever the coil has been OFF with no session for kRecaptureIdleMs, and then
+// every kRecapturePeriodMs while that idle period lasts (adapts to a closed enclosure
+// without a reboot). A capture interrupted by a session is discarded (previous floor kept).
+// Floor F = max(mean + k sigma, max idle, kGateMinA). The gate NEVER exceeds kGateMaxA:
+// if F > kGateMaxA the floor is capped and calibrationRequired() is set, so the UI shows
+// "Calibration required" instead of silently hiding a real current.
+constexpr float kGateMaxA = 1.0f;
+constexpr float kGateMinA = 0.05f;
+constexpr uint32_t kRecaptureIdleMs = 60000;
+constexpr uint32_t kRecapturePeriodMs = 600000;
+
+struct FloorStats {
+  bool valid = false;
+  float meanA = NAN, sigmaA = NAN, maxA = NAN, noiseA = NAN;  // noiseA = quadratic mean
+  uint32_t atMs = 0;
+  uint32_t captures = 0;
+  bool fromBoot = true;
+};
+
+class FloorCapture {
+ public:
+  void reset() { n_ = 0; s_ = s2_ = 0; max_ = 0; }
+  void add(float a) {
+    if (!(a >= 0)) return;
+    s_ += a;
+    s2_ += (double)a * a;
+    if (a > max_) max_ = a;
+    n_++;
+  }
+  int n() const { return n_; }
+  bool done() const { return n_ >= kBootWindows; }
+  FloorStats stats(uint32_t nowMs, bool fromBoot) const {
+    FloorStats f;
+    if (n_ < 2) return f;
+    f.valid = true;
+    f.meanA = (float)(s_ / n_);
+    const double var = (s2_ - s_ * s_ / n_) / (n_ - 1);
+    f.sigmaA = (float)sqrt(var > 0 ? var : 0);
+    f.maxA = max_;
+    f.noiseA = (float)sqrt(s2_ / n_);
+    f.atMs = nowMs;
+    f.fromBoot = fromBoot;
+    return f;
+  }
+
+ private:
+  int n_ = 0;
+  double s_ = 0, s2_ = 0;
+  float max_ = 0;
+};
+
+class AdaptiveFloor {
+ public:
+  /// One valid window: filtered (ungated) current, whether the coil is OFF with no session.
+  void window(float filtA, bool idleOff, uint32_t nowMs) {
+    if (!boot_) {
+      cap_.add(filtA);
+      if (cap_.done()) commit(nowMs, true);
+      return;
+    }
+    if (!idleOff) {  // coil ON / session: never learn from it
+      idleSince_ = 0;
+      capturing_ = false;
+      cap_.reset();
+      return;
+    }
+    if (!idleSince_) {
+      idleSince_ = nowMs ? nowMs : 1;
+      capturedThisIdle_ = false;
+    }
+    if (!capturing_) {
+      const bool first = !capturedThisIdle_ && (uint32_t)(nowMs - idleSince_) >= kRecaptureIdleMs;
+      const bool periodic = capturedThisIdle_ && (uint32_t)(nowMs - cur_.atMs) >= kRecapturePeriodMs;
+      if (first || periodic) {
+        capturing_ = true;
+        cap_.reset();
+      }
+      return;
+    }
+    cap_.add(filtA);
+    if (cap_.done()) {
+      commit(nowMs, false);
+      capturing_ = false;
+      capturedThisIdle_ = true;
+    }
+  }
+
+  const FloorStats& stats() const { return cur_; }
+  bool capturing() const { return !boot_ || capturing_; }
+
+  /// Uncapped statistical floor (A); NAN before the first capture.
+  float rawFloorA(float k) const {
+    if (!cur_.valid) return NAN;
+    return fmaxf(fmaxf(cur_.meanA + k * cur_.sigmaA, cur_.maxA), kGateMinA);
+  }
+  /// Gate floor used (OFF threshold), never above kGateMaxA. Before the first capture: kGateMaxA.
+  float floorA(float k) const {
+    const float f = rawFloorA(k);
+    return isnan(f) ? kGateMaxA : fminf(f, kGateMaxA);
+  }
+  /// Measured floor above the 1.0 A cap: the UI must say "Calibration required".
+  bool calibrationRequired(float k) const {
+    const float f = rawFloorA(k);
+    return !isnan(f) && f > kGateMaxA;
+  }
+
+ private:
+  void commit(uint32_t nowMs, bool fromBoot) {
+    const uint32_t n = cur_.captures + 1;
+    cur_ = cap_.stats(nowMs, fromBoot);
+    cur_.captures = n;
+    boot_ = true;
+    cap_.reset();
+  }
+  FloorCapture cap_;
+  FloorStats cur_;
+  bool boot_ = false, capturing_ = false, capturedThisIdle_ = false;
+  uint32_t idleSince_ = 0;
+};
+
+/// Capped floor from published stats (same rule as AdaptiveFloor::floorA).
+inline float fminf_floor(const FloorStats& f, float k) {
+  if (!f.valid) return kGateMaxA;
+  return fminf(fmaxf(fmaxf(f.meanA + k * f.sigmaA, f.maxA), kGateMinA), kGateMaxA);
+}
+inline bool calibrationRequired(const FloorStats& f, float k) {
+  return f.valid && fmaxf(fmaxf(f.meanA + k * f.sigmaA, f.maxA), kGateMinA) > kGateMaxA;
+}
+
+/// ON threshold for a floor F: F (1 + hyst), capped at kGateMaxA (the gate never exceeds 1.0 A).
+inline float gateOnCapped(float floorA, float hyst) { return fminf(floorA * (1.0f + hyst), kGateMaxA); }
 
 }  // namespace ctnf

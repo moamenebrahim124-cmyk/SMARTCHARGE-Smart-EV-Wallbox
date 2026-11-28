@@ -106,14 +106,9 @@
       "Required result: guardTrips = 0 in normal operation"
     ],
     [
-      "Statistical CT noise gate with hysteresis",
-      "Boot capture of 20 idle windows: mean, sample sigma and max of the raw window RMS. Floor F = max(cut-off, mean + k sigma, max idle), k = 4; closes below F, opens above F(1+h), h = 0.20; both configurable (serial cal gate <k> <hyst>, NVS). Raw window RMS kept (sensors.detail.current.rawA)",
-      "Replaces the fixed 1.5 x factor; the hysteresis band lies above the noise, so noise cannot hold the gate open"
-    ],
-    [
-      "Below Noise Floor",
-      "CT_NOISE_FILTER=1 in the no-load build: values under the gate are BELOW_NOISE_FLOOR (0 A / 0 W internally, telemetry currentA null, TFT 'I<floor' / 'Current: Below Noise Floor')",
-      "Never a bare 0.00 A and no energy from noise; validity faults, saturation (clipping) and overcurrent are decided outside the gate"
+      "CT current: 50 Hz harmonic filter + adaptive gate",
+      "Current = 50 Hz fundamental + 3rd/5th/7th harmonics (single-bin DFT over whole cycles, synced to the ZMPT frequency, 50 Hz fallback without mains); broadband RMS kept as raw diagnostic. Gate on the filtered value: floor F = max(mean + 4 sigma, max idle, 0.05 A) from the boot capture and automatic re-captures after 60 s idle with the coil OFF (then every 10 min); OFF = F, ON = F(1+0.2); both capped at 1.0 A; floor > 1.0 A -> 'Calibration required'. Below the gate: 0.0 A / 0 W on TFT and app; the below-floor flag only in telemetry, serial and the engineering screen.",
+      "Idle noise is broadband (0.5 % at 45-55 Hz); 4 bins keep ~1 % of white-noise power. Trade-off: even harmonics, >7th, inter-harmonics and DC are not counted - so faults, saturation and overcurrent stay on the raw path."
     ],
     [
       "MCB naming",
@@ -144,6 +139,16 @@
       "Card-stop hold-off 3 s (found on hardware)",
       "A stop tap within 3 s of START is ignored (kCardStopHoldoffMs)",
       "One physical tap was read twice: coil ON and OFF in the same millisecond (owner heard a very short click)"
+    ],
+    [
+      "Faults on the raw path",
+      "Overcurrent and welded-contactor detection use the raw broadband RMS; sensor validity and saturation use the raw pin statistics",
+      "Never hidden by the filter or the gate"
+    ],
+    [
+      "Guard timing",
+      "Coil heartbeat 2000 -> 1500 ms, guard period 100 -> 50 ms: worst-case drop 1550 ms (host test test_coil_guard_timing); drop time now measured inside the guard; loopMaxOnMs in [stat]",
+      "Step 11 measured 2039 ms (> 2000 ms)"
     ]
   ],
   "baseline": "Baseline: firmware 1.7.1 (relay-OFF build) is preserved as git tag fw-v1.7.1 (commit a8558ed) and as binaries in firmware/releases/v1.7.1 with SHA256SUMS; the app image hash 3049f1aa... matches the 1.7.1 flash record. Restore: esptool write-flash 0x10000 smartcharge_wallbox.ino.bin (keeps NVS). v1.8.0 is built into its own folder.",
@@ -176,8 +181,16 @@
   ],
   "software_tests": [
     [
-      "Firmware host suites (g++, no ESP32): 17 suites incl. new test_noise_gate (35 checks) and test_build_profiles (32 checks)",
-      "ALL PASSED (final run after the last firmware change)"
+      "Firmware host suites (g++): 19 suites incl. test_harmonic_rms (21), test_noise_gate (784), test_coil_guard_timing (1262), test_build_profiles (37)",
+      "ALL PASSED"
+    ],
+    [
+      "test_harmonic_rms",
+      "6 A + h3/h5/h7 at 49.7/50/50.3 Hz: 0.00 %; with 1.48 A noise <= 1.67 %; 32 A + noise < 2 %; white noise 1.48 A -> 0.25 A worst, 3 A -> 0.51 A. Real 2026-11-28 USB windows (92 mV broadband): only 0.65-2.48 A (>= 3.3x reduction, < 1 A NOT reached on that old capture)"
+    ],
+    [
+      "test_coil_guard_timing",
+      "guard drop <= 1550 ms for every timer phase; guard latch holds; after any reset no ON without a new card grant (remembered authId rejected)"
     ],
     [
       "test_noise_gate",
@@ -193,7 +206,7 @@
     ],
     [
       "Firmware compile (arduino-cli, esp32 core 3.3.12, min_spiffs, -DDEMO_MODE=1 -DRELAY_HW_DISABLED=0)",
-      "OK, 1 399 779 bytes (71 %)"
+      "OK, 1 409 111 bytes (71 %)"
     ],
     [
       "Backend (node --test, cloud/)",
@@ -201,7 +214,7 @@
     ],
     [
       "Flutter (flutter test) + analyze of the changed files",
-      "372 pass, 3 skipped (pre-existing), 0 analyzer issues; new codec test for the no-load flag. Run before the final firmware fixes (Dart code unchanged since). No APK built."
+      "373 pass, 3 skipped (pre-existing), analyzer clean; codec tests for the no-load flag, 0.0 A below the gate and 'Calibration required'. No APK built."
     ]
   ],
   "flash": [
@@ -232,6 +245,10 @@
     [
       "Printed before every flash",
       "version + build type, board, COM port, relay switching ENABLED, no EV charging claim"
+    ],
+    [
+      "6th (22:23) = current",
+      "sha256 6d84e9c1780b4410bd9baa93b01be80cbb4f66a046c44a35a77b67c28bee169c - 50 Hz filter, adaptive gate, raw-path faults, guard 1500+50 ms"
     ]
   ],
   "noload": [
@@ -309,7 +326,7 @@
       "n": "11",
       "step": "Loop hang (watchdog)",
       "expected": "guard drop ~2 s, WDT reset, no click on reboot",
-      "result": "two clicks; guard drop after 2039 ms; task-WDT reset, GPIO12 LOW at 80 ms. Open: owner saw the green relay-status LED 'steady'; with mains OFF it was off and the firmware held GPIO12 LOW; mains-ON idle check skipped",
+      "result": "two clicks; guard drop after 2039 ms; task-WDT reset, GPIO12 LOW at 80 ms. Open: owner saw the green relay-status LED 'steady'; with mains OFF it was off and the firmware held GPIO12 LOW; mains-ON idle check skipped. Analysis: click 1 = pull-in 21:35:37.192, click 2 = guard release 21:35:44.599; after the WDT reset GPIO12 read 0 on every line; no re-energize path in code (host test). Repeat with mains ON: pending",
       "source": "owner + serial"
     },
     {
@@ -370,24 +387,20 @@
   ],
   "ct_v180": [
     [
-      "Boot capture 21:11 (USB connected, mains off)",
-      "noise floor 0.55 A, gate floor 2.11 A"
+      "Idle 22:25-22:28, mains OFF (50 Hz fallback), USB, box open",
+      "broadband mean 3.22 mV = 0.322 A, max 11.18 mV = 1.118 A | filtered mean 0.58 mV = 0.058 A, max 2.23 mV = 0.224 A | shown 0.00 A (18/18)"
     ],
     [
-      "Boot capture 21:18 (USB connected, mains on)",
-      "noise floor 0.98 A, gate floor 3.40 A"
+      "Idle 22:29-22:33, mains ON 218-219 V, synced 49.97-50.11 Hz, USB, box open",
+      "broadband mean 3.34 mV = 0.334 A, max 16.31 mV = 1.631 A | filtered mean 0.50 mV = 0.050 A, max 2.26 mV = 0.226 A | shown 0.00 A (19/19)"
     ],
     [
-      "Boot capture 21:32 (USB connected, mains on)",
-      "noise floor 0.53 A, gate floor 2.03 A"
+      "Adaptive floor on the board",
+      "boot capture #1 gate OFF 0.51 / ON 0.61 A; automatic idle re-capture #2 after 60 s: mean 0.067, sigma 0.086, max 0.347 A -> gate OFF 0.41 / ON 0.50 A; no calibration flag"
     ],
     [
-      "Displayed current at idle (all captures)",
-      "BELOW NOISE FLOOR - never a bare 0.00 A; 0 W, 0 Wh"
-    ],
-    [
-      "Not done in this work",
-      "the four requested comparison captures with v1.8.0 (SCT plugged, GPIO34 tied to the bias midpoint, laptop on battery, VIN without USB): owner physical steps, skipped. The fw 1.7.3 captures of the same day cover SCT plugged / jack out / battery / VIN; the bias-midpoint tie was never done."
+      "Pending (owner)",
+      "same capture with the enclosure closed; comparisons GPIO34 tied to the bias midpoint and VIN without USB were not run"
     ]
   ],
   "calibration": [
@@ -417,7 +430,7 @@
     ]
   ],
   "calibration_status": "UNVERIFIED. The scaling path is proven correct in software; the absolute factor (100 A/V) is nominal and needs a reference load and a clamp meter (cal i1 ref), which a no-load setup cannot provide. Current readings stay labelled uncalibrated.",
-  "gate_method": "From the boot capture (20 idle windows; the coil is OFF for at least 30 s after any reset) the firmware stores the mean (mu), the sample standard deviation (sigma, n-1) and the maximum of the per-window raw RMS. Floor F = max(cut-off, mu + k sigma, max idle), k = 4: for roughly normal window-to-window scatter an idle window exceeds mu + 4 sigma with probability ~3e-5; the max-idle term covers non-normal tails seen during the capture. The gate closes below F and opens only above F(1 + h), h = 0.20, so the hysteresis band lies above the noise. Host test with the measured production-build noise (1.48 A RMS): the gate never opened in 2000 synthetic windows and 0 Wh accumulated; a real 6 A passed within 2 %, 32 A within 1 %. This does not fix the noise: a real current below F (about 1.6 A at today's noise) is not seen.",
+  "gate_method": "Current is the 50 Hz fundamental plus the 3rd, 5th and 7th harmonics, computed per 200 ms window over the largest whole number of mains cycles, synchronized to the ZMPT frequency (50 Hz fallback with No AC). The noise floor is taken from the filtered value: at boot (20 windows, coil OFF) and again automatically after 60 s idle with the coil OFF, then every 10 min while idle, so a closed enclosure is learned without a reboot; a capture interrupted by a session is discarded. F = max(mean + 4 sigma, max idle, 0.05 A); the gate closes below F and opens above F(1 + 0.2); both are capped at 1.0 A. If F > 1.0 A the UI says 'Calibration required' instead of hiding a current. Below the gate the TFT and app show 0.0 A and 0 W, and no energy is counted; the below-floor flag remains in telemetry, serial and the engineering screen. Measured on the board (mains ON, USB, enclosure open): filtered mean 0.050 A, max 0.226 A versus broadband max 1.631 A.",
   "ct_root_cause": "Supported by the 2026-11-28 measurements: the ~9 A was real broadband pin noise, not a scaling bug (firmware = host recompute within 1.5 %). Measured contributors: the USB connection (90.8 -> 30.2 mV), the sensor ground returning through the relay 5 V supply (-> 13.9 mV with a star ground), TFT bus activity (~5 mV) and MFRC522 SPI polling (~7.5 mV); without TFT and RFID the floor is 2.44 mV. The effect of the 1.7.4/1.8.0 quiet bus on that floor has not been measured with a raw capture over Wi-Fi on VIN, so no claim is made about it.",
   "backend": "start_demo.bat starts cloud/scripts/demo_server.mjs on the laptop (port 8787), prints the laptop's LAN IP and the address for the app, and reports 'AI: OFFLINE' when there is no GEMINI_API_KEY or no internet (the app then uses its Offline AI). The smoke start on 2026-11-28 printed the Wi-Fi IP and 'AI: OFFLINE - no GEMINI_API_KEY'. No APK was built.",
   "limitations": [
@@ -430,10 +443,11 @@
     "The no-load build auto-stops after 60 s (hard coil limit 65 s); START is refused for 30 s after any reset (minimum OFF time)."
   ],
   "pending": [
+    "Step 11 repeat with mains ON (guard <= 1550 ms on the board) and step 12 panic test.",
+    "CT idle capture with the enclosure closed (owner).",
     "Mains-ON idle check of the green relay-status LED after the watchdog test (owner skipped).",
     "Step 12: selftest panic (firmware failure -> reset, coil drop) - not run.",
     "Owner observation (click / LED) for the sensor-fault trip of step 9.",
-    "CT raw captures with v1.8.0 over Wi-Fi on VIN (quiet bus effect), and GPIO34 tied to the bias midpoint.",
     "CT absolute calibration with a reference load (cal i1 ref) - impossible without a load.",
     "SCT-013-100 burden confirmation (tip-sleeve resistance of the unplugged jack)."
   ]

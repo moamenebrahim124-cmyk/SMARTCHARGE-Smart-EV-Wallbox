@@ -57,6 +57,11 @@ src_check "v1.8.0 RFID antenna check before AntennaOff in initChip" grep -q "con
 src_check "v1.8.0 no-current session end disabled in the no-load build" grep -q "if (!DEMO_MODE \&\& i < cfg::kNoLoadCurrentA)" "$SRC/core/WallboxController.cpp"
 src_check "v1.8.0 card-stop hold-off after START (one tap read twice)" grep -q "elapsedMoreThan(millis(), startedMs_, cfg::kCardStopHoldoffMs)" "$SRC/core/WallboxController.cpp"
 src_check "v1.8.0 READY retap retry only in the no-load build" python -c "import sys; s=open(sys.argv[1]).read(); i=s.find('state_ == ChargingState::Ready && guard_.isOwner'); sys.exit(0 if i > 0 and s.rfind('#if DEMO_MODE', 0, i) > s.rfind('#endif', 0, i) else 1)" "$SRC/core/WallboxController.cpp"
+src_check "v1.8.0 overcurrent on the raw broadband path" grep -q "if (iRaw > cfg_.currentLimitA + cfg::kOvercurrentMarginA)" "$SRC/core/WallboxController.cpp"
+src_check "v1.8.0 welded-contactor detection on the raw path" grep -q "m_.currentValid, iFault, weldThr" "$SRC/core/WallboxController.cpp"
+src_check "v1.8.0 no Below Noise Floor text on the TFT" bash -c "! grep -qi 'below noise floor\|<floor' $SRC/ui/DisplayUi.cpp"
+src_check "v1.8.0 telemetry sends 0.0 A below the gate" grep -q 'mm\["currentA"\] = 0.0f;' "$SRC/net/Protocol.cpp"
+src_check "v1.8.0 gate capped at 1.0 A" grep -q "constexpr float kGateMaxA = 1.0f;" "$SRC/metering/CtNoiseFloor.h"
 
 echo
 echo "$pass/$((pass+fail)) checks passed"

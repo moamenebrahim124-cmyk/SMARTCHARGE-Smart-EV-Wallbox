@@ -177,18 +177,34 @@ void MeasurementEngine::run() {
     }
     m.mainsReason = static_cast<uint8_t>(mainsWhy);
     float watts = r.activeW;
-    m.currentRawA = chv::valid(iSt) ? r.irms : NAN;  // raw window RMS, preserved before any filter / gate
+    m.currentRawA = chv::valid(iSt) ? r.irms : NAN;  // raw broadband window RMS: diagnostics + fault/overcurrent path
     if (chv::valid(iSt)) {
       float irms = r.irms;
 #if CT_NOISE_FILTER
       if (real) {
-        // Boot auto-zero (coil OFF: >= 30 s minimum OFF time after any reset).
+        // Boot auto-zero of the CT bias (coil OFF: >= 30 s minimum OFF time after any reset).
         zero_.add(iMean, r.irms);
         m.ctBiasDrift = zero_.biasDrift(iMean);
-        // v1.8.0: statistical gate with hysteresis on the RAW window RMS (CtNoiseFloor.h).
-        gate_.configure(gateFloorA(), gateHyst_);
-        const ctnf::Corrected c = gate_.apply(irms, zero_.noiseA());
+        // v1.8.0: 50 Hz + 3rd/5th/7th harmonic current over whole cycles, synchronized to the
+        // ZMPT mains frequency (50 Hz fallback without mains) — metering/HarmonicRms.h.
+        const bool mainsOk = vSt == chv::State::Ok && r.vrms >= cfg::kGridPresentVrms;
+        const float fSync = hrms::syncFrequency(mainsOk, r.freqHz);
+        const int nH = ctnf::wholeCycleCount(gT, cfg::kWindowSamples, fSync);
+        const hrms::Result hr = hrms::compute(gI, gT, nH, fSync);
+        const float filt = isnan(hr.rms) ? irms : hr.rms;
+        m.currentFiltA = filt;
+        m.syncHz = fSync;
+        // Adaptive floor (boot + idle re-capture) and the capped hysteresis gate on the FILTERED value.
+        floor_.window(filt, idleOff_.load(), millis());
+        const ctnf::FloorStats fs = floor_.stats();
+        portENTER_CRITICAL(&mux_);
+        floorPub_ = fs;
+        portEXIT_CRITICAL(&mux_);
+        gate_.setCap(ctnf::kGateMaxA);
+        gate_.configure(floor_.floorA(gateK_), gateHyst_);
+        const ctnf::Corrected c = gate_.apply(filt, fs.valid ? fs.noiseA : 0.0f);
         irms = c.a;
+        m.currentCalRequired = floor_.calibrationRequired(gateK_);
         carFilter_.apply(irms, watts, gate_.offA());
         if (!(irms > 0.0f)) watts = 0.0f;
       } else if (irms < 0.08f) {

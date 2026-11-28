@@ -22,7 +22,7 @@ struct UiModel {
   float voltageV = NAN;  // NAN = sensor unavailable
   bool noAc = false;      // voltage channel valid but no mains (fw 1.7.1): shown as "No AC", never a value
   float currentA = NAN;
-  bool belowNoiseFloor = false;  // v1.8.0: CT below the statistical noise gate -> "Below Noise Floor"
+  bool calRequired = false;  // v1.8.0: CT idle floor > 1.0 A -> "calibration required" (below the gate: plain 0.0 A)
   float powerW = NAN;
   float houseA = NAN;        // house total current (NAN = unavailable)
   char lmState[12] = "";     // load management: OK / PAUSED / UNAVAILABLE / DISABLED (no house CT)

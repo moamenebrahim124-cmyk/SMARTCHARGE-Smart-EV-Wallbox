@@ -322,8 +322,9 @@ static_assert(kContactorMinOffMs >= 30000 && kContactorMinOffMs <= 60000, "min O
 // RelayLogic's own min OFF (independent second layer at the relay driver) = the same value.
 constexpr uint32_t kRelayMinOffMs = kContactorMinOffMs;
 // Coil interlock (core/CoilInterlock.h).
-constexpr uint32_t kCoilHeartbeatMs = 2000;   // loop() must refresh the relay within this (loop WDT is 5 s)
-constexpr uint32_t kCoilGuardPeriodMs = 100;  // independent esp_timer guard period
+constexpr uint32_t kCoilHeartbeatMs = 1500;   // v1.8.0 (was 2000): loop() must refresh the relay within this (loop WDT is 5 s);
+                                              // guard drop worst case = 1500 + 50 = 1550 ms < 2000 ms (test_coil_guard_timing)
+constexpr uint32_t kCoilGuardPeriodMs = 50;   // v1.8.0 (was 100): independent esp_timer guard period
 // MAINS_COMMISSIONED session length limits. Sized so a normal full charge is not
 // cut: at 16 A x 230 V = 3.68 kW, 24 h = 88 kWh at the wall (a 0-100 % charge of
 // an ~80 kWh battery incl. ~10 % losses). Slower settings take longer: at 10 A

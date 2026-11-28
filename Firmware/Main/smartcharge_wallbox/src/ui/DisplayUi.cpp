@@ -364,7 +364,7 @@ void DisplayUi::drawMeterStrip(const UiModel& m) {
   char line[40], line2[40], both[80];
   char v[12], i[12], h[16];
   if (m.noAc) strcpy(v, "No AC"); else if (isnan(m.voltageV)) strcpy(v, "V --"); else snprintf(v, sizeof(v), "%.0f V", m.voltageV);
-  if (m.belowNoiseFloor) strcpy(i, "I <floor"); else if (isnan(m.currentA)) strcpy(i, "I --"); else snprintf(i, sizeof(i), "%.1f A", m.currentA);
+  if (m.calRequired) strcpy(i, "I cal.req"); else if (isnan(m.currentA)) strcpy(i, "I --"); else snprintf(i, sizeof(i), "%.1f A", m.currentA);
   snprintf(line, sizeof(line), "%s   %s", v, i);
   if (isnan(m.houseA)) strcpy(h, "--"); else snprintf(h, sizeof(h), "%.1f A", m.houseA);
   if (!strcmp(m.lmState, "DISABLED")) strcpy(line2, "EV sensor only - no house CT");
@@ -388,13 +388,13 @@ void DisplayUi::drawDemoStrip(const UiModel& m) {
   char v[10], f[10], i[12];
   if (m.noAc) strcpy(v, "No AC"); else if (isnan(m.voltageV)) strcpy(v, "-- V"); else snprintf(v, sizeof(v), "%.0fV", m.voltageV);
   if (isnan(m.frequencyHz)) strcpy(f, "-- Hz"); else snprintf(f, sizeof(f), "%.1fHz", m.frequencyHz);
-  if (m.belowNoiseFloor) strcpy(i, "I<floor"); else if (isnan(m.currentA)) strcpy(i, "-- A"); else snprintf(i, sizeof(i), "%.1fA%s", m.currentA, m.currentCalibrated ? "" : "*");
+  if (m.calRequired) strcpy(i, "Cal.req"); else if (isnan(m.currentA)) strcpy(i, "-- A"); else snprintf(i, sizeof(i), "%.1fA%s", m.currentA, m.currentCalibrated ? "" : "*");
   snprintf(l1, sizeof(l1), "%s  %s  %s", v, f, i);
-  // v1.8.0: no energy / cost on the no-load build (nothing is charged); "Below Noise Floor" spelled out.
+  // v1.8.0: no energy / cost on the no-load build (nothing is charged); below the CT gate the value is 0.0 A.
   if (m.demoLeftS >= 0)
     snprintf(l2, sizeof(l2), "Contactor ON - auto-stop in %ds", m.demoLeftS);
-  else if (m.belowNoiseFloor)
-    strcpy(l2, "Current: Below Noise Floor");
+  else if (m.calRequired)
+    strcpy(l2, "Current: calibration required");
   else if (!strcmp(m.lmState, "UNAVAILABLE") || !strcmp(m.lmState, "DISABLED"))
     strcpy(l2, "LM: house CT not installed");
   else

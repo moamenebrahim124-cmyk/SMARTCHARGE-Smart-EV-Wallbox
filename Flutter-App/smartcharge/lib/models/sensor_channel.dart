@@ -34,8 +34,8 @@ enum ChannelState {
   /// No sensor fitted on this channel (fw 1.7.0 build config): no value, not a fault.
   notInstalled('NOT_INSTALLED', false, 'Not installed', 'غير مركّب'),
 
-  /// CT_NOISE_FILTER: current below the measured CT noise floor — treated as no load,
-  /// never shown as a measured value (firmware sends currentA = null).
+  /// CT_NOISE_FILTER: current below the CT noise gate — treated as no load. fw 1.8.0 sends
+  /// currentA = 0.0 (shown as 0.0 A); this state is shown only on the engineering screen.
   belowNoiseFloor('BELOW_NOISE_FLOOR', true, 'Below noise floor', 'أقل من مستوى الضوضاء'),
   unknown('UNKNOWN', false, 'Unknown', 'غير معروف');
 
@@ -109,6 +109,7 @@ class SensorChannelInfo {
     this.nominalAPerV,
     this.noiseCutoffA,
     this.noAcBelowV,
+    this.calibrationRequired = false,
   });
 
   final ChannelState state;
@@ -130,6 +131,10 @@ class SensorChannelInfo {
 
   /// Voltage channel only.
   final double? noAcBelowV;
+
+  /// Current channel only (fw 1.8.0): the measured idle floor is above 1.0 A, so the
+  /// firmware cannot hide noise any more — the app shows "Calibration required".
+  final bool calibrationRequired;
 
   bool get valid => state.valid;
 
@@ -161,6 +166,7 @@ class SensorChannelInfo {
         nominalAPerV: _d(j['nominalAPerV']),
         noiseCutoffA: _d(j['noiseCutoffA']),
         noAcBelowV: _d(j['noAcBelowV']),
+        calibrationRequired: j['calibrationRequired'] == true,
       );
 
   Map<String, dynamic> toJson() => {

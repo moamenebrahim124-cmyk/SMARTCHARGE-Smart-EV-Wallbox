@@ -50,3 +50,39 @@ PASS (owner + serial): continuity; boot with mains OFF; mains ON without click; 
 PASS (serial): sensor fault -> coil OFF in 250 ms; loop hang -> guard drop in 2039 ms, then task-WDT reset with GPIO12 LOW at 80 ms.
 Found and fixed on hardware: RFID self-check (antenna) bug; card tap did not start; 20 s no-current stop; one tap read twice (3 s hold-off).
 Open / not done: green relay LED after the watchdog test (mains-ON idle check skipped); step 12 panic test; owner observation for step 9.
+
+## Step 11 analysis (after the owner's question: what were the two clicks?)
+| Time | Serial evidence | Click |
+|---|---|---|
+| 21:35:37.192 | `[relay] COIL ON GPIO12=HIGH (START)` after the card tap | 1 = pull-in |
+| 21:35:42.579 | `selftest hang` — loop() stops | — |
+| 21:35:44.599 | guard timer: heartbeat stale -> `digitalWrite(LOW)`, guardTrips 1 | 2 = release |
+| 21:35:48.404 | task-WDT abort -> reboot (`RESET reason 6`), GPIO12 LOW at 80 ms | none expected |
+| after reboot | `gpio12=0` = `digitalRead(GPIO12)` on every [stat] line; state IDLE | none |
+
+The green relay-status LED reported "steady" matches the 7.4 s ON period between the clicks.
+Code review: no re-energize path after a reset — boot state IDLE; no session or card grant in NVS; every ON path needs a new
+card grant (startCharging) or PAUSED (resume / auto-resume); the guard drop is latched until the logic goes OFF.
+New host test `test_coil_guard_timing` (1262 checks): latch holds while a resumed loop still wants ON; after a reset the fresh
+interlock / RelayLogic / StartGuard cannot turn the coil ON and a remembered authId is rejected.
+Guard timing: measured 2039 ms was heartbeat 2000 ms + 100 ms guard period. Changed to 1500 ms + 50 ms -> worst case 1550 ms
+(host test, every timer phase). The firmware now records the drop time inside the guard (`lastGuardAgeMs`) and prints
+`loopMaxOnMs` (longest loop period while ON) to show the 1500 ms limit has margin.
+
+## v1.8.0 CT 50 Hz filter + adaptive gate (6th flash 22:23, app sha256 6d84e9c1780b4410bd9baa93b01be80cbb4f66a046c44a35a77b67c28bee169c)
+Idle capture 22:25:00–22:27:50, `[ct]` line every 10 s (one window each), USB connected, **mains OFF** (filter at the 50 Hz fallback), enclosure open, coil OFF:
+| | mean | max |
+|---|---|---|
+| broadband (raw) | 3.22 mV = 0.322 A | 11.18 mV = 1.118 A |
+| filtered 50 Hz + h3–h7 | 0.58 mV = 0.058 A | 2.23 mV = 0.224 A |
+| shown on TFT / app | 0.00 A on 18 of 18 lines | |
+Floor: boot capture #1 (mean 0.092, sigma 0.105, max 0.368 A -> gate OFF 0.51 / ON 0.61 A), then **automatic idle re-capture #2** after 60 s
+(mean 0.067, sigma 0.086, max 0.347 A -> gate OFF 0.41 / ON 0.50 A). No calibration-required flag. guardTrips=0, loopMaxOnMs=0 (coil not ON).
+Idle capture 22:29:40–22:32:40, USB connected, **mains ON** (218.5–219.1 V), filter synced to the ZMPT 49.97–50.11 Hz, enclosure open, coil OFF:
+| | mean | max |
+|---|---|---|
+| broadband (raw) | 3.34 mV = 0.334 A | 16.31 mV = 1.631 A |
+| filtered 50 Hz + h3–h7 | 0.50 mV = 0.050 A | 2.26 mV = 0.226 A |
+| shown on TFT / app | 0.00 A on 19 of 19 lines | |
+Floor unchanged (idle re-capture #2; next periodic re-capture 10 min after it). guardTrips=0.
+Pending (owner): the same capture with the enclosure closed. Steps 11 (repeat with mains ON) and 12 (panic) still to run on this flash.

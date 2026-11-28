@@ -155,9 +155,10 @@ void meterReport() {
   Serial.printf("[meter] quiet bus: RFID/TFT held off during sampling, %lu window(s) sampled without the gate (quiet misses)\n",
                 (unsigned long)quietBus().quietMisses());
   if (MeasurementEngine::noiseFilterEnabled())
-    Serial.printf("[meter] CT noise filter ON: boot zero %s, offset %.1f mV, noise floor %.2f A, deadband %.2f A%s\n",
-                  ctnf::wire(metering.zeroState()), metering.zeroOffsetMv(), metering.noiseFloorA(), metering.deadbandA(),
-                  m.currentBelowNoiseFloor ? " - current BELOW NOISE FLOOR (not a measured value)" : "");
+    Serial.printf("[meter] CT noise filter ON: boot zero %s, offset %.1f mV; 50 Hz filter floor %.3f A, gate OFF %.2f / ON %.2f A%s%s\n",
+                  ctnf::wire(metering.zeroState()), metering.zeroOffsetMv(), metering.idleMeanA(), metering.gateOffA(),
+                  metering.gateOnA(), m.currentBelowNoiseFloor ? " - below the noise floor (shown as 0.0 A)" : "",
+                  m.currentCalRequired ? " - CALIBRATION REQUIRED (floor > 1.0 A)" : "");
   else
     Serial.println("[meter] CT noise filter OFF (CT_NOISE_FILTER=0)");
   if (VOLTAGE_SENSOR_INSTALLED && !voltageSensor.channel().verified())
@@ -441,8 +442,15 @@ void sensorDetailTelemetry(JsonObject v, JsonObject i) {
     if (!isnan(metering.noiseFloorA())) nf["noiseFloorA"] = roundf(metering.noiseFloorA() * 100) / 100.0f;
     nf["deadbandA"] = roundf(metering.deadbandA() * 100) / 100.0f;
     // v1.8.0 statistical gate (CtNoiseFloor.h): idle statistics + thresholds.
-    nf["method"] = "T_off=F=max(cutoff, mean+k*sigma, maxIdle); T_on=F*(1+hyst)";
+    nf["method"] = "50 Hz + h3/h5/h7 over whole cycles; F=max(mean+k*sigma, maxIdle, 0.05) capped 1.0 A; T_off=F, T_on=min(F*(1+hyst),1.0)";
     nf["idleWindows"] = metering.idleWindows();
+    {
+      const ctnf::FloorStats fs = metering.floorStats();
+      nf["captures"] = fs.captures;
+      nf["lastCapture"] = fs.valid ? (fs.fromBoot ? "BOOT" : "IDLE_RECAPTURE") : "COLLECTING";
+      if (fs.valid) nf["captureAgeS"] = (millis() - fs.atMs) / 1000;
+      nf["calibrationRequired"] = ctnf::calibrationRequired(fs, metering.gateK());
+    }
     if (!isnan(metering.idleMeanA())) nf["idleMeanA"] = roundf(metering.idleMeanA() * 1000) / 1000.0f;
     if (!isnan(metering.idleSigmaA())) nf["idleSigmaA"] = roundf(metering.idleSigmaA() * 1000) / 1000.0f;
     nf["idleMaxA"] = roundf(metering.idleMaxA() * 1000) / 1000.0f;
@@ -456,6 +464,9 @@ void sensorDetailTelemetry(JsonObject v, JsonObject i) {
   {
     const Measurement lm = metering.latest();
     if (!isnan(lm.currentRawA)) i["rawA"] = roundf(lm.currentRawA * 1000) / 1000.0f;  // raw window RMS, preserved
+    if (!isnan(lm.currentFiltA)) i["filteredA"] = roundf(lm.currentFiltA * 1000) / 1000.0f;  // 50 Hz + odd harmonics, ungated
+    if (!isnan(lm.syncHz)) i["syncHz"] = roundf(lm.syncHz * 100) / 100.0f;
+    i["calibrationRequired"] = lm.currentCalRequired;
   }
 }
 // Bench fault injection: `meter test vscale <x>` | `meter test force <v|i1> <mid|clip|flat>` |
@@ -568,8 +579,12 @@ bool selfTest(const String& what) {
     bool reported = false;
     for (;;) {  // no service(): the heartbeat stops, the guard timer acts; the loop WDT resets the chip
       if (!reported && relay.guardTrips() > trips0) {
-        Serial.printf("[selftest] guard dropped coil after %lu ms (guardTrips %lu)\n", (unsigned long)(millis() - t0),
-                      (unsigned long)relay.guardTrips());
+        // v1.8.0: times taken inside the guard (when the pin went LOW), not when this loop notices it.
+        Serial.printf("[selftest] guard dropped coil %lu ms after the last heartbeat (%lu ms after the hang began), "
+                      "limit %lu ms, %s (guardTrips %lu)\n",
+                      (unsigned long)relay.lastGuardAgeMs(), (unsigned long)(relay.lastGuardTripMs() - t0),
+                      (unsigned long)(cfg::kCoilHeartbeatMs + cfg::kCoilGuardPeriodMs),
+                      relay.lastGuardAgeMs() < 2000 ? "PASS < 2000 ms" : "FAIL >= 2000 ms", (unsigned long)relay.guardTrips());
         reported = true;
       }
       delay(1);
@@ -776,8 +791,11 @@ void setup() {
   Serial.println("[wdt] loop watchdog enabled");
 }
 
+static uint32_t gLoopPrevMs = 0, gLoopMaxOnMs = 0;  // v1.8.0: longest loop() period while the coil is ON
 void loop() {
   const uint32_t now = millis();
+  if (gLoopPrevMs && relay.outputHigh() && now - gLoopPrevMs > gLoopMaxOnMs) gLoopMaxOnMs = now - gLoopPrevMs;
+  gLoopPrevMs = now;
 
   // Simulated physics (vehicle load follows the contactor).
   plant.update(now - lastPlantMs, contactor.feedbackClosed());
@@ -806,6 +824,12 @@ void loop() {
                   !VOLTAGE_MEASURED || wallbox.gridAvailable(),
                   wallbox.simulationOverrideActive() || gMeterTestActive);
     selfTestTick();
+    // v1.8.0: CT floor re-capture only while the coil is OFF and no session is open.
+    {
+      const ChargingState st = wallbox.state();
+      metering.setIdleOff(!relay.outputHigh() && !relay.isOn() && st != ChargingState::Charging &&
+                          st != ChargingState::Paused);
+    }
     // Edge-AI hooks: inputs for the REAL data source; optional auto-pause request
     // (ANOMALY_AUTO_PAUSE=1 and REAL source only) goes through the state machine's
     // own PAUSE validation — never to the relay directly.
@@ -830,7 +854,7 @@ void loop() {
       ui.voltageV = m.voltageValid ? m.voltageV : NAN;
       ui.noAc = m.voltageValid && !m.gridPresent;  // fw 1.7.1: TFT shows "No AC", never a scaled noise value
       ui.currentA = m.currentValid ? m.currentA : NAN;
-      ui.belowNoiseFloor = m.currentValid && m.currentBelowNoiseFloor;
+      ui.calRequired = m.currentValid && m.currentCalRequired;
       ui.powerW = m.powerW;
       ui.demoMode = DEMO_MODE;
       ui.frequencyHz = m.frequencyHz;
@@ -882,6 +906,19 @@ void loop() {
     sampleStacks();
     StateLock lock;
     const auto& m = wallbox.measurement();
+    Serial.printf("[stat] loopMaxOnMs=%lu (heartbeat limit %lu)\n", (unsigned long)gLoopMaxOnMs, (unsigned long)cfg::kCoilHeartbeatMs);
+#if METER_BACKEND == METER_ADC && CT_NOISE_FILTER
+    {  // v1.8.0 CT noise line: broadband (raw) vs 50 Hz-filtered, mV at the pin and A (factor A/V)
+      const float fac = currentSensor.channel().factor();
+      const ctnf::FloorStats fs = metering.floorStats();
+      Serial.printf("[ct] broadband %.2f mV = %.3f A | filtered %.3f mV = %.3f A @ %.2f Hz | shown %.2f A%s | floor mean %.3f sigma %.3f max %.3f A (%s #%lu) gate OFF %.2f ON %.2f A%s\n",
+                    m.currentRawA / fac * 1000, m.currentRawA, m.currentFiltA / fac * 1000, m.currentFiltA, m.syncHz,
+                    isnan(m.currentA) ? 0.0f : m.currentA, m.currentBelowNoiseFloor ? " (below floor)" : "",
+                    fs.meanA, fs.sigmaA, fs.maxA, fs.valid ? (fs.fromBoot ? "boot" : "idle re-capture") : "collecting",
+                    (unsigned long)fs.captures, metering.gateOffA(), metering.gateOnA(),
+                    m.currentCalRequired ? " CALIBRATION REQUIRED" : "");
+    }
+#endif
     Serial.printf("[stat] coil out=%s block=%s guardTrips=%lu\n", relay.outputHigh() ? "ON" : "OFF", relay.blockReason(),
                   (unsigned long)relay.guardTrips());
     Serial.printf("[stat] ip=%s state=%s grid=%d backup=%d contactor=%s relay=%s gpio12=%d V=%.1f I=%.2f P=%.0f E=%.1fWh f=%.2f pf=%.3f Ihouse=%.2f faults=0x%02x ws=%lu heap=%u win=%lu drop=%lu inv=%lu\n",

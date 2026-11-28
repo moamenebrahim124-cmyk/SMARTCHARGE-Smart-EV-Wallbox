@@ -36,6 +36,8 @@ FILES = [
     ("docs/tools/sync_to_mirror.py", "docs/tools/sync_to_mirror.py"),
     ("docs/tools/v180_report_fill.py", "docs/tools/v180_report_fill.py"),
     ("docs/tools/v180_report_fill2.py", "docs/tools/v180_report_fill2.py"),
+    ("docs/tools/v180_report_fill3.py", "docs/tools/v180_report_fill3.py"),
+    ("firmware/tools/ct_idle_summary.py", "Testing/Bench-Tools/ct_idle_summary.py"),
     ("firmware/test_results/flash_1.8.0_20261128/RESULTS.md", "Testing/32_NoLoad_Test_v1.8.0.md"),
     ("docs/SMARTCHARGE_v1.8.0_Report.pdf", "docs/SMARTCHARGE_v1.8.0_Report.pdf"),
     ("start_demo.bat", "start_demo.bat"),

@@ -158,6 +158,9 @@ struct Measurement {
   // CT_NOISE_FILTER: current below the measured noise floor (0 A used internally,
   // never reported as a measured value) and CT bias far from the boot zero.
   bool currentBelowNoiseFloor = false;
+  float currentFiltA = NAN;     // v1.8.0: 50 Hz + odd-harmonic current, before the gate (diagnostic)
+  float syncHz = NAN;           // v1.8.0: frequency the harmonic filter used (ZMPT or 50 Hz fallback)
+  bool currentCalRequired = false;  // v1.8.0: idle floor above 1.0 A -> "Calibration required"
   float currentRawA = NAN;  // v1.8.0: raw window RMS before filter / noise gate (diagnostic, never used for control)
   // Voltage channel (fw 1.7.1): why the window is / is not mains (chv::MainsReason)
   // and, when NO_AC, the noise-equivalent volts (diagnostic only, never shown as V).

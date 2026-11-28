@@ -31,11 +31,13 @@ run test_relay_logic      c++14 ""
 run test_gpio_map         c++14 ""
 run test_welded_contactor c++14 ""
 run test_coil_interlock   c++14 ""
+run test_coil_guard_timing c++14 ""
 run test_lan_url         c++14 ""
 run test_power_calc       c++17 "$BENCH" ../$SRC/metering/PowerCalculator.cpp
 run test_ct_noise         c++17 ""        ../$SRC/metering/PowerCalculator.cpp
 run test_ct_scaling       c++17 ""        ../$SRC/metering/PowerCalculator.cpp
 run test_noise_gate       c++17 ""        ../$SRC/metering/PowerCalculator.cpp
+run test_harmonic_rms     c++17 ""
 run test_quiet_bus        c++17 ""
 run test_mains_presence  c++17 ""        ../$SRC/metering/PowerCalculator.cpp
 run test_anomaly          c++14 "$SIMCSV" ../$SRC/anomaly/AnomalyDetector.cpp ../$SRC/anomaly/AnomalyFeatures.cpp ../$SRC/anomaly/AnomalyDataSource.cpp
