@@ -326,15 +326,15 @@
       "n": "11",
       "step": "Loop hang (watchdog)",
       "expected": "guard drop ~2 s, WDT reset, no click on reboot",
-      "result": "two clicks; guard drop after 2039 ms; task-WDT reset, GPIO12 LOW at 80 ms. Open: owner saw the green relay-status LED 'steady'; with mains OFF it was off and the firmware held GPIO12 LOW; mains-ON idle check skipped. Analysis: click 1 = pull-in 21:35:37.192, click 2 = guard release 21:35:44.599; after the WDT reset GPIO12 read 0 on every line; no re-energize path in code (host test). Repeat with mains ON: pending",
+      "result": "1st run (5th flash): 2 clicks = pull-in + guard release after 2039 ms (> 2000 ms, fixed); no re-energize path after reset (code + host test). Repeat (6th flash, mains ON): 2 clicks; green LED off after release; no click/flash during reset and reboot; green LED off at idle; guard drop 1541 ms after the last heartbeat; task-WDT reset, GPIO12 LOW at 80 ms - PASS",
       "source": "owner + serial"
     },
     {
       "n": "12",
       "step": "Firmware failure (abort)",
       "expected": "reset, coil drops",
-      "result": null,
-      "source": "not run (skipped)"
+      "result": "2 clicks (pull-in, release); no click or flash during the reboot; abort() 22:38:17.364, reset reason 4 (panic), GPIO12 LOW at 80 ms, IDLE with gpio12=0 after reboot - PASS (idle LED state afterwards not separately reported)",
+      "source": "owner + serial"
     }
   ],
   "ct_summary": "Measured earlier on 2026-11-28 (fw 1.7.3 relay-OFF, raw ADC windows over serial / Wi-Fi, host recompute with numpy). In every case the firmware Irms equals the independent host recomputation within 1.5 %, and amps = pin mV RMS x 0.1, so the '9 A' is real noise at GPIO34, not a scaling bug. The noise is broadband (0.5 % of the power in 45-55 Hz); a real 9 A load would put ~100 % at 50 Hz.",
@@ -443,10 +443,8 @@
     "The no-load build auto-stops after 60 s (hard coil limit 65 s); START is refused for 30 s after any reset (minimum OFF time)."
   ],
   "pending": [
-    "Step 11 repeat with mains ON (guard <= 1550 ms on the board) and step 12 panic test.",
     "CT idle capture with the enclosure closed (owner).",
-    "Mains-ON idle check of the green relay-status LED after the watchdog test (owner skipped).",
-    "Step 12: selftest panic (firmware failure -> reset, coil drop) - not run.",
+    "loopMaxOnMs (longest loop period while the coil is ON) - no [stat] line fell inside the short ON periods; capture during a longer ON period.",
     "Owner observation (click / LED) for the sensor-fault trip of step 9.",
     "CT absolute calibration with a reference load (cal i1 ref) - impossible without a load.",
     "SCT-013-100 burden confirmation (tip-sleeve resistance of the unplugged jack)."
